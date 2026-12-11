@@ -4,6 +4,7 @@ import GroupService from '../services/groupService.js';
 import { getRate, FxUnavailableError } from '../services/fxService.js';
 import { isDateString, todayIST } from '../utils/recurrence.js';
 import { toCsv } from '../utils/csv.js';
+import { CURRENCIES } from '../utils/currencies.js';
 
 /** GET /fx/rate?from=USD&to=INR&date=YYYY-MM-DD → { rate, date } */
 const fxRate = async (req, res, next) => {
@@ -197,4 +198,13 @@ const myExpensesCsv = async (req, res, next) => {
   }
 };
 
-export default { fxRate, search, groupCsv, myExpensesCsv };
+/** GET /currencies → every currency the app can use (utils/currencies.js). */
+const currencies = (req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.json({
+    success: true,
+    data: CURRENCIES.map(({ code, name, symbol, decimals }) => ({ code, name, symbol, decimals })),
+  });
+};
+
+export default { fxRate, currencies, search, groupCsv, myExpensesCsv };

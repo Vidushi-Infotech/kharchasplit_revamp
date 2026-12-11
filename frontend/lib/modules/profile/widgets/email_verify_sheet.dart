@@ -223,6 +223,7 @@ class _EmailVerifySheetState extends ConsumerState<EmailVerifySheet> {
                 label: 'Verification code',
                 controller: _otpController,
                 keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
                 prefixIcon: Icons.pin_outlined,
                 autofocus: true,
                 inputFormatters: [

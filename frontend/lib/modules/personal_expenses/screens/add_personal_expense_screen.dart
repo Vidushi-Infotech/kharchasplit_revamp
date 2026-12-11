@@ -22,6 +22,9 @@ import '../widgets/account_style.dart';
 import '../widgets/entry_kind_toggle.dart';
 import '../widgets/voice_entry_sheet.dart';
 import '../widgets/wallet_setup_sheet.dart';
+import '../../../core/currency/app_currency.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
+import '../../../core/currency/currency_icon.dart';
 
 /// Adds a personal expense or, with the `personalIncome` flag, an income
 /// ([income] opens it on the Income side). With [editing], changes that
@@ -190,7 +193,7 @@ class _AddPersonalExpenseScreenState
           .addExpense(
             description: _titleController.text.trim(),
             amount: amount,
-            currency: 'INR',
+            currency: AppCurrency.home,
             category: _category.id,
             notes: _notesController.text.trim().isEmpty
                 ? null
@@ -332,8 +335,9 @@ class _AddPersonalExpenseScreenState
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      prefixIcon: Icons.currency_rupee_rounded,
+                      prefixIcon: currencyIcon(),
                       inputFormatters: [
+                        const DecimalCommaFormatter(),
                         FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                       ],
                       validator: (v) {
@@ -575,7 +579,7 @@ class _SourcePicker extends ConsumerWidget {
                   Text(s.name),
                   const SizedBox(width: 6),
                   Text(
-                    CurrencyFormatter.format(s.balance, currency: '₹'),
+                    CurrencyFormatter.format(s.balance),
                     style: TextStyle(
                       color: selected
                           ? Colors.white

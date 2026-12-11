@@ -1,166 +1,123 @@
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../../../data/reports/reports_repository.dart';
+import '../../../models/category_model.dart';
 import '../../auth/state/auth_provider.dart';
 
-class ReportsData {
-  final double totalSpending;
-  final double totalOwed;
-  final double totalYouOwe;
+export '../../../data/reports/report_models.dart';
 
-  /// Display name → amount (Food, Travel, …). Emojis live in [topCategories].
-  final Map<String, double> categorySpending;
+enum ReportsPeriod {
+  month('month', 'This month', 'last month'),
+  quarter('quarter', '3 months', 'the 3 months before'),
+  year('year', '12 months', 'the 12 months before');
 
-  /// 'Jan', 'Feb', … → amount. Bar chart consumes this directly.
-  final Map<String, double> monthlySpending;
+  const ReportsPeriod(this.wire, this.label, this.previous);
 
-  final List<CategoryExpense> topCategories;
-
-  const ReportsData({
-    required this.totalSpending,
-    required this.totalOwed,
-    required this.totalYouOwe,
-    required this.categorySpending,
-    required this.monthlySpending,
-    required this.topCategories,
-  });
-
-  static const empty = ReportsData(
-    totalSpending: 0,
-    totalOwed: 0,
-    totalYouOwe: 0,
-    categorySpending: {},
-    monthlySpending: {},
-    topCategories: [],
-  );
-}
-
-class CategoryExpense {
-  final String category;
-  final double amount;
-  final String emoji;
-
-  const CategoryExpense({
-    required this.category,
-    required this.amount,
-    required this.emoji,
-  });
-}
-
-enum ReportsPeriod { month, quarter, year }
-
-String _periodWireValue(ReportsPeriod p) {
-  switch (p) {
-    case ReportsPeriod.month:
-      return 'month';
-    case ReportsPeriod.quarter:
-      return 'quarter';
-    case ReportsPeriod.year:
-      return 'year';
-  }
-}
-
-/// Category metadata used to humanise the backend's category id and pair it
-/// with an emoji for the Reports UI. Falls back to "Other" / 📦.
-class _CategoryMeta {
-  const _CategoryMeta(this.label, this.emoji);
+  final String wire;
   final String label;
-  final String emoji;
+
+  /// "vs `previous`" under the total.
+  final String previous;
 }
 
-const Map<String, _CategoryMeta> _categoryMeta = {
-  'food': _CategoryMeta('Food', '🍽️'),
-  'travel': _CategoryMeta('Travel', '🚗'),
-  'accommodation': _CategoryMeta('Hotel', '🏨'),
-  'entertainment': _CategoryMeta('Entertainment', '🎬'),
-  'shopping': _CategoryMeta('Shopping', '🛍️'),
-  'utilities': _CategoryMeta('Utilities', '💡'),
-  'medical': _CategoryMeta('Medical', '🏥'),
-  'education': _CategoryMeta('Education', '🎓'),
-  'gifts': _CategoryMeta('Gifts', '🎁'),
-  'fuel': _CategoryMeta('Fuel', '⛽'),
-  'work': _CategoryMeta('Work', '💼'),
-  'other': _CategoryMeta('Other', '📦'),
-};
-
-_CategoryMeta _metaFor(String id) =>
-    _categoryMeta[id.toLowerCase()] ?? const _CategoryMeta('Other', '📦');
-
-/// Convert a 'YYYY-MM' bucket from the backend into a 3-letter month label
-/// for the bar chart's X axis; with [withYear] (a range across years) as
-/// "Jan '26", so two Januaries don't merge into one bar.
-String _monthLabel(String yyyyMm, {bool withYear = false}) {
-  const labels = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  final parts = yyyyMm.split('-');
-  if (parts.length < 2) return yyyyMm;
-  final m = int.tryParse(parts[1]);
-  if (m == null || m < 1 || m > 12) return yyyyMm;
-  return withYear
-      ? "${labels[m - 1]} '${parts[0].substring(parts[0].length - 2)}"
-      : labels[m - 1];
-}
-
-/// Selected period (Month / Quarter / Year chip). The screen reads + writes
-/// this; the reportsProvider re-runs whenever this changes.
+/// The Month / 3 months / 12 months switch; [reportsProvider] follows it.
 final reportsPeriodProvider = StateProvider<ReportsPeriod>(
   (ref) => ReportsPeriod.month,
 );
 
-/// Live, period-aware aggregation for the Reports screen. Re-fetches when
-/// the user picks a different period chip and when auth state changes.
-final reportsProvider = FutureProvider<ReportsData>((ref) async {
+/// The selected period's report, re-fetched when the period or the
+/// signed-in user changes.
+final reportsProvider = FutureProvider<UserReport?>((ref) async {
   final user = ref.watch(authProvider).user;
-  if (user == null) return ReportsData.empty;
-
+  if (user == null) return null;
   final period = ref.watch(reportsPeriodProvider);
-  final summary = await ref
+  return ref
       .read(reportsRepositoryProvider)
-      .getForUser(user.id, period: _periodWireValue(period));
-
-  // Re-key categorySpending by display name (Food, Travel, …) so the pie
-  // chart and bars match what the user sees in the expense form.
-  final categoryDisplay = <String, double>{};
-  summary.categorySpending.forEach((id, amount) {
-    final meta = _metaFor(id);
-    categoryDisplay[meta.label] = (categoryDisplay[meta.label] ?? 0) + amount;
-  });
-
-  final monthlyDisplay = <String, double>{};
-  final years = summary.monthlySpending.keys.map((b) => b.split('-').first);
-  final acrossYears = years.toSet().length > 1;
-  summary.monthlySpending.forEach((bucket, amount) {
-    monthlyDisplay[_monthLabel(bucket, withYear: acrossYears)] = amount;
-  });
-
-  final topCategories = summary.topCategories.map((row) {
-    final meta = _metaFor(row.categoryId);
-    return CategoryExpense(
-      category: meta.label,
-      amount: row.amount,
-      emoji: meta.emoji,
-    );
-  }).toList();
-
-  return ReportsData(
-    totalSpending: summary.totalSpending,
-    totalOwed: summary.owedToYou,
-    totalYouOwe: summary.youOwe,
-    categorySpending: categoryDisplay,
-    monthlySpending: monthlyDisplay,
-    topCategories: topCategories,
-  );
+      .getForUser(user.id, period: period.wire);
 });
+
+/// The expense category for a report's category id (unknown → Other).
+CategoryModel reportCategory(String id) =>
+    CategoryModel.all.firstWhereOrNull((c) => c.id == id.toLowerCase()) ??
+    CategoryModel.other;
+
+const weekdayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+/// A few plain sentences about the period, most telling first: the change
+/// against the period before, the biggest category, the day you spend
+/// most on, who you share with most, and what you covered for others.
+/// [money] formats an amount in the report's currency.
+List<String> reportInsights(
+  UserReport r,
+  ReportsPeriod period,
+  String Function(double) money,
+) {
+  final out = <String>[];
+  final s = r.summary;
+  if (r.isEmpty) return out;
+
+  final change = s.changePercent;
+  if (change != null && change.abs() >= 1) {
+    final dir = change > 0 ? 'more' : 'less';
+    out.add(
+      'You spent ${change.abs().round()}% $dir than ${period.previous} '
+      '(${money(s.prevSpent)}).',
+    );
+  } else if (change == null && s.spent > 0) {
+    out.add('No spending in ${period.previous} to compare with.');
+  }
+
+  final top = r.categories.firstOrNull;
+  if (top != null && r.categories.length > 1) {
+    out.add(
+      '${reportCategory(top.id).name} is ${top.percent.round()}% of your '
+      'spending (${money(top.amount)}).',
+    );
+  }
+
+  // One category: its change is the total's change, already said.
+  final rising = r.categories.length < 2
+      ? null
+      : r.categories
+            .where((c) => (c.changePercent ?? 0) >= 25 && c.prevAmount > 0)
+            .sortedBy<num>((c) => -(c.changePercent ?? 0))
+            .firstOrNull;
+  if (rising != null) {
+    out.add(
+      '${reportCategory(rising.id).name} is up '
+      '${rising.changePercent!.round()}% on ${period.previous}.',
+    );
+  }
+
+  final maxDay = r.weekdays.max;
+  final total = r.weekdays.sum;
+  // Only when spending is spread over a few days of the week.
+  final activeDays = r.weekdays.where((v) => v > 0).length;
+  if (maxDay > 0 && activeDays >= 3 && maxDay / total >= 0.25) {
+    final day = weekdayNames[r.weekdays.indexOf(maxDay)];
+    out.add(
+      'You spend the most on ${day}s (${(maxDay / total * 100).round()}%).',
+    );
+  }
+
+  final buddy = r.topPeople.firstOrNull;
+  if (buddy != null && buddy.count >= 2) {
+    out.add('You shared ${buddy.count} expenses with ${buddy.name}.');
+  }
+
+  final covered = s.paid - s.spent;
+  if (covered >= 1) {
+    out.add('You paid ${money(covered)} more than your share, for others.');
+  }
+  return out;
+}

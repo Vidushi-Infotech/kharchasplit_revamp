@@ -182,7 +182,7 @@ class _IncomeSources extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '+${CurrencyFormatter.format(c.amount, currency: '₹')}',
+                    '+${CurrencyFormatter.format(c.amount)}',
                     style: AppTextStyles.body1(isDark).copyWith(
                       color: AppColors.success,
                       fontWeight: FontWeight.w700,

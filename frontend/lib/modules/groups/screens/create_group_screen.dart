@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
+import '../../../core/constants/app_strings.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -18,6 +19,8 @@ import '../../../data/contacts/device_contacts_provider.dart';
 import '../../../data/groups/groups_repository.dart';
 import '../../auth/state/auth_provider.dart';
 import '../state/groups_provider.dart';
+import '../../profile/state/currency_setup_provider.dart';
+import '../widgets/group_currency_field.dart';
 import '../widgets/contacts_picker_sheet.dart';
 
 /// Screen for creating a new group
@@ -39,6 +42,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   Uint8List? _coverBytes;
   bool _isProcessing = false;
   bool _isCreating = false;
+
+  /// The group's currency as picked; null = the user's home currency.
+  String? _currency;
   bool _isNameValid = false;
   bool _showDescription = false;
   final List<Contact> _selectedContacts = [];
@@ -219,6 +225,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             name: name,
             description: notes.isEmpty ? null : notes,
             coverImageBase64: coverBase64,
+            currency: _currency ?? ref.read(homeCurrencyProvider),
           );
     } catch (e) {
       if (!mounted) return;
@@ -380,6 +387,18 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildCoverAndNameRow(isDark),
+        const SizedBox(height: 24),
+        _SectionTitle(label: AppStrings.groupCurrency, isDark: isDark),
+        const SizedBox(height: 10),
+        Consumer(
+          builder: (context, ref, _) => GroupCurrencyField(
+            currency: _currency ?? ref.watch(homeCurrencyProvider),
+            onChanged: (c) => setState(() => _currency = c),
+            isDark: isDark,
+            // Until the user picks one themselves.
+            showTripHint: _currency == null,
+          ),
+        ),
         const SizedBox(height: 28),
         _SectionTitle(
           label: 'Members',
@@ -415,6 +434,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             focusNode: _groupNameFocus,
             hint: 'e.g., Goa Trip',
             label: 'Group name',
+            textCapitalization: TextCapitalization.words,
           ),
         ),
       ],

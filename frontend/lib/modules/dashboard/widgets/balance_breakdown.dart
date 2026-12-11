@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../groups/widgets/group_cover_thumb.dart';
 import '../../../components/buttons/glass_icon_button.dart';
+import '../../../core/utils/currency_formatter.dart';
 
 /// Shared scaffold for the "You're owed" and "You owe" screens.
 ///
@@ -17,6 +17,8 @@ class BalanceBreakdownView extends StatelessWidget {
     super.key,
     required this.overline,
     required this.total,
+    this.currency,
+    this.approx = false,
     required this.subtitle,
     required this.accent,
     required this.amountSign,
@@ -29,6 +31,10 @@ class BalanceBreakdownView extends StatelessWidget {
 
   final String overline;
   final double total;
+
+  /// Currency of [total] (null = home); [approx] when converted.
+  final String? currency;
+  final bool approx;
   final String subtitle;
   final Color accent;
   final String amountSign; // '+' or '-'
@@ -36,6 +42,7 @@ class BalanceBreakdownView extends StatelessWidget {
   final String emptyEmoji;
   final String emptyTitle;
   final String emptyMessage;
+
   /// How to derive the per-row amount from a group.
   ///
   /// - "You're owed" screen should pass `(g) => g.youAreOwedInGroup` — that
@@ -54,11 +61,12 @@ class BalanceBreakdownView extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenWidth = MediaQuery.sizeOf(context).width;
 
-    final formattedTotal = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
-      decimalDigits: 0,
-    ).format(total.abs());
+    // "≈ +₹15,142": the sign belongs to the amount, after the "≈".
+    final formattedTotal = CurrencyFormatter.format(
+      total.abs(),
+      currency: currency,
+      decimalPlaces: 0,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background(isDark),
@@ -82,7 +90,8 @@ class BalanceBreakdownView extends StatelessWidget {
                     children: [
                       _Header(
                         overline: overline,
-                        total: '$amountSign$formattedTotal',
+                        total:
+                            '${approx ? '≈ ' : ''}$amountSign$formattedTotal',
                         subtitle: subtitle,
                         accent: accent,
                         isDark: isDark,
@@ -145,8 +154,7 @@ class _TopBar extends StatelessWidget implements PreferredSizeWidget {
                         decoration: BoxDecoration(
                           color: AppColors.cardBg(isDark),
                           shape: BoxShape.circle,
-                          border:
-                              Border.all(color: AppColors.divider(isDark)),
+                          border: Border.all(color: AppColors.divider(isDark)),
                         ),
                         child: Icon(
                           Icons.arrow_back_rounded,
@@ -210,9 +218,9 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: AppTextStyles.body2(isDark).copyWith(
-              color: AppColors.textSecondary(isDark),
-            ),
+            style: AppTextStyles.body2(
+              isDark,
+            ).copyWith(color: AppColors.textSecondary(isDark)),
           ),
         ],
       ),
@@ -297,11 +305,12 @@ class _GroupRow extends StatelessWidget {
     final amount = amountExtractor != null
         ? amountExtractor!(group)
         : (group.myBalance as num).toDouble().abs();
-    final formatted = NumberFormat.currency(
-      locale: 'en_IN',
-      symbol: '₹',
-      decimalDigits: 0,
-    ).format(amount);
+    // Each group in its own currency.
+    final formatted = CurrencyFormatter.format(
+      amount,
+      currency: group.currency as String?,
+      decimalPlaces: 0,
+    );
 
     return Material(
       color: Colors.transparent,
@@ -340,10 +349,9 @@ class _GroupRow extends StatelessWidget {
                   children: [
                     Text(
                       group.name as String,
-                      style: AppTextStyles.body1(isDark).copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
+                      style: AppTextStyles.body1(
+                        isDark,
+                      ).copyWith(fontWeight: FontWeight.w700, fontSize: 14),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -410,18 +418,17 @@ class _Empty extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               title,
-              style: AppTextStyles.headline3(isDark).copyWith(
-                fontWeight: FontWeight.w700,
-                fontSize: 18,
-              ),
+              style: AppTextStyles.headline3(
+                isDark,
+              ).copyWith(fontWeight: FontWeight.w700, fontSize: 18),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
             Text(
               message,
-              style: AppTextStyles.body2(isDark).copyWith(
-                color: AppColors.textSecondary(isDark),
-              ),
+              style: AppTextStyles.body2(
+                isDark,
+              ).copyWith(color: AppColors.textSecondary(isDark)),
               textAlign: TextAlign.center,
             ),
           ],

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../expenses/expenses_repository.dart' show normalizeCurrencyCode;
 import '../../core/network/api_client.dart';
 import '../../models/personal_expense_model.dart';
 import '../../models/personal_summary_model.dart';
@@ -46,8 +47,7 @@ class PersonalExpensesRepository {
     final res = await _client.dio.get(
       '/personal-expenses/summary',
       queryParameters: {
-        'month':
-            '${month.year}-${month.month.toString().padLeft(2, '0')}',
+        'month': '${month.year}-${month.month.toString().padLeft(2, '0')}',
         'tzOffset': DateTime.now().timeZoneOffset.inMinutes,
       },
     );
@@ -81,8 +81,7 @@ class PersonalExpensesRepository {
         'currency': _normalizeCurrency(currency),
         if (category != null) 'category': category,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
-        if (expenseDate != null)
-          'expenseDate': expenseDate.toIso8601String(),
+        if (expenseDate != null) 'expenseDate': expenseDate.toIso8601String(),
         if (receiptBase64 != null) 'receiptBase64': receiptBase64,
       },
     );
@@ -125,25 +124,13 @@ class PersonalExpensesRepository {
     _ensureSuccess(res);
   }
 
-  String _normalizeCurrency(String input) {
-    switch (input) {
-      case '₹':
-        return 'INR';
-      case '\$':
-        return 'USD';
-      case '€':
-        return 'EUR';
-      case '£':
-        return 'GBP';
-      default:
-        return input.length == 3 ? input.toUpperCase() : 'INR';
-    }
-  }
+  String _normalizeCurrency(String input) => normalizeCurrencyCode(input);
 
   Map<String, dynamic> _ensureSuccess(Response res) {
     final body = res.data;
     if (body is! Map || body['success'] != true) {
-      final msg = (body is Map ? body['error'] : null)?.toString() ??
+      final msg =
+          (body is Map ? body['error'] : null)?.toString() ??
           'Request failed (status ${res.statusCode})';
       throw PersonalExpensesApiException(msg, statusCode: res.statusCode);
     }
@@ -155,7 +142,8 @@ class PersonalExpensesRepository {
     final data = body['data'];
     if (data is! Map<String, dynamic>) {
       throw PersonalExpensesApiException(
-          'Malformed response: expected object in data');
+        'Malformed response: expected object in data',
+      );
     }
     return data;
   }
@@ -165,13 +153,15 @@ class PersonalExpensesRepository {
     final data = body['data'];
     if (data is! List) {
       throw PersonalExpensesApiException(
-          'Malformed response: expected list in data');
+        'Malformed response: expected list in data',
+      );
     }
     return data;
   }
 }
 
-final personalExpensesRepositoryProvider =
-    Provider<PersonalExpensesRepository>((ref) {
-  return PersonalExpensesRepository(ref.watch(apiClientProvider));
-});
+final personalExpensesRepositoryProvider = Provider<PersonalExpensesRepository>(
+  (ref) {
+    return PersonalExpensesRepository(ref.watch(apiClientProvider));
+  },
+);

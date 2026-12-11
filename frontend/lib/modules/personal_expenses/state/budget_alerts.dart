@@ -53,9 +53,9 @@ class BudgetAlerts {
     final name = b.isTotal
         ? AppStrings.budgetMonth
         : CategoryModel.fromId(b.category)!.name;
-    return '$name: ${CurrencyFormatter.format(b.spent, currency: '₹')} '
+    return '$name: ${CurrencyFormatter.format(b.spent)} '
         '${AppStrings.budgetOf} '
-        '${CurrencyFormatter.format(b.amount, currency: '₹')} '
+        '${CurrencyFormatter.format(b.amount)} '
         '(${(b.used * 100).round()}%)';
   }
 }

@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../core/utils/currency_formatter.dart';
+import '../core/utils/server_date.dart';
 import 'category_model.dart';
 
 /// A personal (non-shared) entry — owned by one user, no splits, no group.
@@ -60,7 +61,7 @@ class PersonalExpenseModel extends Equatable {
         (json['currency'] as String?) ?? 'INR',
       ),
       category: category,
-      expenseDate: dateRaw is String ? DateTime.parse(dateRaw).toLocal() : DateTime.now(),
+      expenseDate: personalExpenseDateTime(dateRaw, createdRaw),
       notes: json['notes'] as String?,
       receiptBase64:
           (json['receiptBase64'] ?? json['receipt_base64']) as String?,

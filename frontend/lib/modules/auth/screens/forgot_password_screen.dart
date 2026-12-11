@@ -355,6 +355,9 @@ class _ForgotPasswordScreenState
           label: 'Reset Code',
           controller: _otpController,
           keyboardType: TextInputType.number,
+          // iOS fills the code from Mail / Messages.
+          autofillHints: const [AutofillHints.oneTimeCode],
+          textInputAction: TextInputAction.next,
           prefixIcon: Icons.pin_outlined,
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
@@ -365,6 +368,8 @@ class _ForgotPasswordScreenState
           label: 'New Password',
           controller: _newPasswordController,
           obscureText: _obscureNew,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.next,
           prefixIcon: Icons.lock_outline_rounded,
           suffixIcon:
               _obscureNew ? Icons.visibility_outlined : Icons.visibility_off_outlined,
@@ -376,6 +381,8 @@ class _ForgotPasswordScreenState
           label: 'Confirm Password',
           controller: _confirmController,
           obscureText: _obscureConfirm,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.done,
           prefixIcon: Icons.lock_outline_rounded,
           suffixIcon: _obscureConfirm
               ? Icons.visibility_outlined

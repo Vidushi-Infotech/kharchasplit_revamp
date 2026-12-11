@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { query  } from '../config/database.js';
 import { cache, TTL } from '../services/cacheService.js';
+import { phoneKey, toE164 } from '../utils/phone.js';
 
 const BCRYPT_ROUNDS = 10;
 
@@ -11,7 +12,7 @@ class User {
   static async findById(id) {
     return cache.getOrSet(`user:${id}:profile`, TTL.USER_PROFILE, async () => {
       const result = await query(
-        'SELECT id, phone_number, name, email, profile_image_base64, preferred_currency, email_verified_at, upi_id, created_at, updated_at FROM users WHERE id = $1 AND deleted_at IS NULL',
+        'SELECT id, phone_number, name, email, profile_image_base64, preferred_currency, country_code, currency_source, timezone, email_verified_at, upi_id, payment_link, created_at, updated_at FROM users WHERE id = $1 AND deleted_at IS NULL',
         [id]
       );
       return result.rows[0] || null;
@@ -39,16 +40,15 @@ class User {
 
   /**
    * Find user by phone number
-   * Uses normalized matching to handle different phone formats (+91, 91, spaces, etc.)
+   * Matches by phone key, whatever the format (+91, 91, spaces, other countries)
    */
   static async findByPhoneNumber(phoneNumber) {
-    // Normalize the input phone number to last 10 digits
     const normalizedPhone = this.normalizePhoneForSearch(phoneNumber);
 
     const result = await query(
       `SELECT id, phone_number, name, email, profile_image_base64, preferred_currency, email_verified_at, is_placeholder, created_at, updated_at
        FROM users
-       WHERE RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10) = $1
+       WHERE phone_key(phone_number) = $1
        AND deleted_at IS NULL`,
       [normalizedPhone]
     );
@@ -56,18 +56,12 @@ class User {
   }
 
   /**
-   * Normalize phone number to consistent format for matching
-   * Extracts last 10 digits (Indian phone numbers without country code)
+   * The key a number is matched by: the full international number as
+   * digits, so +44 7911 123456 never matches the Indian 7911123456.
+   * See utils/phone.js.
    */
   static normalizePhoneForSearch(phoneNumber) {
-    // Remove all non-digit characters
-    const digitsOnly = phoneNumber.replace(/\D/g, '');
-
-    // Get last 10 digits (handles +91, 91, 0 prefixes)
-    if (digitsOnly.length >= 10) {
-      return digitsOnly.slice(-10);
-    }
-    return digitsOnly;
+    return phoneKey(phoneNumber);
   }
 
   /**
@@ -80,19 +74,17 @@ class User {
       return [];
     }
 
-    // Normalize input phone numbers to last 10 digits
     const normalizedPhones = phoneNumbers.map(p => this.normalizePhoneForSearch(p));
 
     // Create placeholders for parameterized query: $1, $2, $3, etc.
     const placeholders = normalizedPhones.map((_, i) => `$${i + 1}`).join(', ');
 
-    // Use RIGHT() function to compare last 10 digits of stored phone numbers
-    // This handles cases where DB has +91XXXXXXXXXX and query has just XXXXXXXXXX or vice versa
+    // phone_key() matches +91XXXXXXXXXX against XXXXXXXXXX and vice versa
     // Exclude placeholder users - they are not actually registered
     const result = await query(
       `SELECT id, phone_number, name, email, profile_image_base64, preferred_currency, email_verified_at, created_at, updated_at
        FROM users
-       WHERE RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10) IN (${placeholders})
+       WHERE phone_key(phone_number) IN (${placeholders})
        AND (is_placeholder = FALSE OR is_placeholder IS NULL)
        AND deleted_at IS NULL`,
       normalizedPhones
@@ -142,7 +134,7 @@ class User {
     const result = await query(
       `SELECT id, phone_number, name, email, profile_image_base64, preferred_currency, email_verified_at, password_hash, created_at, updated_at
          FROM users
-        WHERE RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10) = $1
+        WHERE phone_key(phone_number) = $1
           AND deleted_at IS NULL
           AND (is_placeholder = FALSE OR is_placeholder IS NULL)
         LIMIT 1`,
@@ -198,6 +190,9 @@ class User {
     // upiId: undefined = leave as is; null = clear; string = set (already
     // validated by utils/upi.js).
     const setUpi = userData.upiId !== undefined;
+    // Currency / country / time zone: already validated (userController).
+    const { countryCode, currencySource, timezone } = userData;
+    const setLink = userData.paymentLink !== undefined;
     const result = await query(
       `UPDATE users
        SET name = COALESCE($1, name),
@@ -211,10 +206,16 @@ class User {
            profile_image_base64 = COALESCE($3, profile_image_base64),
            preferred_currency = COALESCE($4, preferred_currency),
            upi_id = CASE WHEN $6::boolean THEN $7 ELSE upi_id END,
+           country_code = COALESCE($8, country_code),
+           currency_source = COALESCE($9, currency_source),
+           timezone = COALESCE($10, timezone),
+           payment_link = CASE WHEN $11::boolean THEN $12 ELSE payment_link END,
            updated_at = NOW()
        WHERE id = $5 AND deleted_at IS NULL
-       RETURNING id, phone_number, name, email, profile_image_base64, preferred_currency, email_verified_at, upi_id, updated_at`,
-      [name, email, profileImageBase64, preferredCurrency, id, setUpi, setUpi ? userData.upiId : null]
+       RETURNING id, phone_number, name, email, profile_image_base64, preferred_currency, country_code, currency_source, timezone, email_verified_at, upi_id, payment_link, updated_at`,
+      [name, email, profileImageBase64, preferredCurrency, id, setUpi, setUpi ? userData.upiId : null,
+        countryCode ?? null, currencySource ?? null, timezone ?? null,
+        setLink, setLink ? userData.paymentLink : null]
     );
     if (result.rows[0]) this.invalidateUser(id);
     return result.rows[0] || null;
@@ -253,6 +254,7 @@ class User {
               password_hash = NULL,
               fcm_token = NULL,
               upi_id = NULL,
+              payment_link = NULL,
               updated_at = NOW()
         WHERE id = $1 AND deleted_at IS NULL
         RETURNING id`,
@@ -281,8 +283,8 @@ class User {
    */
   static async exists(phoneNumber) {
     const result = await query(
-      'SELECT id FROM users WHERE phone_number = $1 AND deleted_at IS NULL',
-      [phoneNumber]
+      'SELECT id FROM users WHERE phone_key(phone_number) = $1 AND deleted_at IS NULL',
+      [phoneKey(phoneNumber)]
     );
     return result.rows.length > 0;
   }
@@ -318,7 +320,7 @@ class User {
         `INSERT INTO users (phone_number, name, email, is_placeholder)
          VALUES ($1, $2, $3, TRUE)
          RETURNING id, phone_number, name, email, is_placeholder, created_at`,
-        [phoneNumber, name, email || null]
+        [toE164(phoneNumber) || phoneNumber, name, email || null]
       );
       return result.rows[0];
     } catch (err) {
@@ -336,7 +338,7 @@ class User {
                   name = COALESCE(NULLIF($2, ''), name),
                   email = COALESCE($3, email),
                   updated_at = NOW()
-            WHERE RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10) = $1
+            WHERE phone_key(phone_number) = $1
             RETURNING id, phone_number, name, email, is_placeholder, created_at`,
           [normalized, name, email || null]
         );
@@ -357,7 +359,7 @@ class User {
     const result = await query(
       `SELECT id, phone_number, name, email, is_placeholder, created_at, updated_at
        FROM users
-       WHERE RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10) = $1
+       WHERE phone_key(phone_number) = $1
        AND is_placeholder = TRUE
        AND deleted_at IS NULL`,
       [normalizedPhone]
@@ -382,7 +384,7 @@ class User {
            password_hash = COALESCE($4, password_hash),
            is_placeholder = FALSE,
            updated_at = NOW()
-       WHERE RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10) = $1
+       WHERE phone_key(phone_number) = $1
        AND is_placeholder = TRUE
        AND deleted_at IS NULL
        RETURNING id, phone_number, name, email, profile_image_base64, preferred_currency, email_verified_at, is_placeholder, created_at, updated_at`,

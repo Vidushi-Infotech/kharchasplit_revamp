@@ -8,6 +8,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../auth/state/auth_provider.dart';
 import '../../dashboard/state/dashboard_provider.dart';
 import '../state/groups_list_view.dart';
 import '../../../components/buttons/glass_icon_button.dart';
@@ -40,28 +41,46 @@ List<Widget> groupsHeaderActions(BuildContext context) => [
   ),
 ];
 
-class GroupsTopBar extends StatelessWidget {
+class GroupsTopBar extends ConsumerWidget {
   const GroupsTopBar({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final canPop = Navigator.of(context).canPop();
+    final name = ref.watch(authProvider.select((a) => a.user?.name)) ?? '';
+    final first = name.trim().split(RegExp(r'\s+')).first;
+    final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
+      padding: const EdgeInsets.fromLTRB(4, 10, 8, 8),
       child: Row(
         children: [
           if (canPop) const GlassBackButton() else const SizedBox(width: 12),
           Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                AppStrings.groups,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: AppColors.textPrimary(isDark),
-                  fontWeight: FontWeight.w700,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (first.isNotEmpty)
+                  Text(
+                    AppStrings.hiName(first),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodyMedium?.copyWith(
+                      color: AppColors.textSecondary(isDark),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    AppStrings.groups,
+                    style: text.headlineSmall?.copyWith(
+                      color: AppColors.textPrimary(isDark),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
           const GroupsNotificationsButton(size: 36),
@@ -126,6 +145,8 @@ class GroupsOverallHeader extends ConsumerWidget {
       children: [
         OverallBalanceHeader(
           net: net,
+          currency: data.currency,
+          approx: data.approx,
           trailing: const _GroupsFilterButton(),
           onTap: hasOwed && !hasOwe
               ? () => open('/home/owed-to-me')
@@ -140,7 +161,8 @@ class GroupsOverallHeader extends ConsumerWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _SplitLink(
-                  text: '${AppStrings.youAreOwed} ${_money(owed)}',
+                  text:
+                      '${AppStrings.youAreOwed} ${_money(owed, data.currency, data.approx)}',
                   color: BalanceTone.owed.color(isDark),
                   onTap: () => open('/home/owed-to-me'),
                 ),
@@ -149,7 +171,8 @@ class GroupsOverallHeader extends ConsumerWidget {
                   style: TextStyle(color: AppColors.textSecondary(isDark)),
                 ),
                 _SplitLink(
-                  text: '${AppStrings.youOwe} ${_money(owe)}',
+                  text:
+                      '${AppStrings.youOwe} ${_money(owe, data.currency, data.approx)}',
                   color: BalanceTone.owe.color(isDark),
                   onTap: () => open('/home/i-owe'),
                 ),
@@ -161,7 +184,9 @@ class GroupsOverallHeader extends ConsumerWidget {
     );
   }
 
-  static String _money(double amount) => CurrencyFormatter.format(amount.abs());
+  static String _money(double amount, String? currency, bool approx) =>
+      '${approx ? '≈ ' : ''}'
+      '${CurrencyFormatter.format(amount.abs(), currency: currency)}';
 }
 
 class _SplitLink extends StatelessWidget {

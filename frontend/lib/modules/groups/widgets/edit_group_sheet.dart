@@ -14,6 +14,12 @@ import '../../../models/group_model.dart';
 import '../state/groups_provider.dart';
 import 'group_cover_thumb.dart';
 import 'group_default_split_row.dart';
+import '../../../core/constants/app_strings.dart';
+import '../../../data/expenses/expenses_repository.dart'
+    show normalizeCurrencyCode;
+import '../state/group_currency_change.dart';
+import 'convert_currency_dialog.dart';
+import 'group_currency_field.dart';
 
 /// Bottom sheet for editing a group's name, description, and cover photo.
 /// Admin-only — the caller is responsible for showing it only when the
@@ -21,14 +27,22 @@ import 'group_default_split_row.dart';
 ///
 /// Returns the updated [GroupModel] on save, or null if the user dismissed.
 class EditGroupSheet extends ConsumerStatefulWidget {
-  const EditGroupSheet({super.key, required this.group});
+  const EditGroupSheet({
+    super.key,
+    required this.group,
+    this.canChangeCurrency = false,
+  });
 
   final GroupModel group;
+
+  /// The group's admin may change its currency.
+  final bool canChangeCurrency;
 
   /// Shows the sheet and returns the updated group (or null on cancel).
   static Future<GroupModel?> show(
     BuildContext context, {
     required GroupModel group,
+    bool canChangeCurrency = false,
   }) {
     // Bottom sheet on touch, centred dialog on the web shell. The body sizes
     // itself to its content (no DraggableScrollableSheet), so it transplants
@@ -39,7 +53,8 @@ class EditGroupSheet extends ConsumerStatefulWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useRootNavigator: true,
-      builder: (_) => EditGroupSheet(group: group),
+      builder: (_) =>
+          EditGroupSheet(group: group, canChangeCurrency: canChangeCurrency),
     );
   }
 
@@ -62,6 +77,11 @@ class _EditGroupSheetState extends ConsumerState<EditGroupSheet> {
 
   bool _picking = false;
   bool _saving = false;
+
+  /// The currency picked here; null = unchanged.
+  String? _newCurrency;
+
+  String get _groupCurrency => normalizeCurrencyCode(widget.group.currency);
   String? _nameError;
 
   /// Why the last save failed, shown inside the sheet (a SnackBar would
@@ -96,6 +116,7 @@ class _EditGroupSheetState extends ConsumerState<EditGroupSheet> {
     }
     if (_newCoverBytes != null) return true;
     if (_coverRemoved && widget.group.coverImageBase64 != null) return true;
+    if (_newCurrency != null && _newCurrency != _groupCurrency) return true;
     return false;
   }
 
@@ -173,18 +194,51 @@ class _EditGroupSheetState extends ConsumerState<EditGroupSheet> {
       coverPayload = '';
     }
 
+    final currency = _newCurrency != null && _newCurrency != _groupCurrency
+        ? _newCurrency
+        : null;
+    Future<GroupModel> send({String? currency, bool convert = false}) => ref
+        .read(groupsProvider.notifier)
+        .updateGroup(
+          widget.group.id,
+          name: newName != widget.group.name ? newName : null,
+          description:
+              _descController.text.trim() != (widget.group.description ?? '')
+              ? _descController.text.trim()
+              : null,
+          coverImageBase64: coverPayload,
+          currency: currency,
+          convertAmounts: convert,
+        );
+
     try {
-      final updated = await ref
-          .read(groupsProvider.notifier)
-          .updateGroup(
-            widget.group.id,
-            name: newName != widget.group.name ? newName : null,
-            description:
-                _descController.text.trim() != (widget.group.description ?? '')
-                ? _descController.text.trim()
-                : null,
-            coverImageBase64: coverPayload,
-          );
+      GroupModel updated;
+      try {
+        updated = await send(currency: currency);
+      } on GroupsApiException catch (e) {
+        if (e.code != currencyHasAmountsCode || !mounted) rethrow;
+        // The group has expenses: convert them, or keep the currency.
+        final choice = await showConvertCurrencyDialog(
+          context,
+          from: _groupCurrency,
+          to: currency!,
+        );
+        if (!mounted) return;
+        if (choice == null) {
+          setState(() => _saving = false);
+          return;
+        }
+        if (choice == CurrencyChangeChoice.keep) {
+          setState(() => _newCurrency = null);
+          if (!_hasChanges) {
+            Navigator.of(context).pop();
+            return;
+          }
+        }
+        updated = choice == CurrencyChangeChoice.convert
+            ? await send(currency: currency, convert: true)
+            : await send();
+      }
       if (!mounted) return;
       Navigator.of(context).pop(updated);
     } catch (e) {
@@ -193,6 +247,8 @@ class _EditGroupSheetState extends ConsumerState<EditGroupSheet> {
         _saving = false;
         _saveError = e is GroupsApiException && e.statusCode == 413
             ? 'This photo is too large. Please choose a smaller one.'
+            : e is GroupsApiException && e.statusCode == 503
+            ? AppStrings.convertGroupNoRate
             : e is GroupsApiException
             ? 'Could not update the group: ${e.message}'
             : 'Could not update the group. Check your connection and try again.';
@@ -273,6 +329,16 @@ class _EditGroupSheetState extends ConsumerState<EditGroupSheet> {
                         hasError: false,
                         onChanged: (_) => setState(() {}),
                       ),
+                      if (widget.canChangeCurrency) ...[
+                        const SizedBox(height: 16),
+                        _SectionLabel(isDark: isDark, text: 'CURRENCY'),
+                        const SizedBox(height: 8),
+                        GroupCurrencyField(
+                          currency: _newCurrency ?? _groupCurrency,
+                          onChanged: (c) => setState(() => _newCurrency = c),
+                          isDark: isDark,
+                        ),
+                      ],
                       if (!widget.group.isDirect) ...[
                         const SizedBox(height: 16),
                         GroupDefaultSplitRow(group: widget.group),
@@ -650,6 +716,7 @@ class _StyledFieldState extends State<_StyledField> {
               focusNode: widget.focusNode,
               textInputAction: widget.textInputAction,
               onSubmitted: widget.onSubmitted,
+              textCapitalization: TextCapitalization.sentences,
               onChanged: widget.onChanged,
               style: AppTextStyles.body1(
                 isDark,

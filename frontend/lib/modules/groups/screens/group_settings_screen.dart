@@ -63,7 +63,13 @@ class _SettingsList extends ConsumerWidget {
         detail: detail,
         myId: myId,
         // Any member can rename the group or change its photo (Splitwise).
-        onEdit: () => openEditGroupSheet(context, ref, group),
+        onEdit: () => openEditGroupSheet(
+          context,
+          ref,
+          group,
+          // Only the admin changes the currency (it touches every amount).
+          canChangeCurrency: isAdmin && !group.isDirect,
+        ),
       ),
       (_) => const GroupSectionTitle(AppStrings.groupMembers),
       if (!group.isDirect)

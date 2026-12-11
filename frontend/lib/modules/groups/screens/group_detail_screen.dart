@@ -12,7 +12,9 @@ import '../state/group_detail_provider.dart';
 import '../state/groups_provider.dart';
 import '../state/group_member_balances.dart';
 import '../widgets/group_detail_action_chips.dart';
+import '../state/group_display.dart';
 import '../widgets/group_detail_layouts.dart';
+import '../widgets/group_detail_skeleton.dart';
 import '../widgets/group_detail_top_bar.dart';
 
 /// A group: cover banner, your balance in it, action chips (Settle up,
@@ -70,9 +72,8 @@ class GroupDetailScreen extends ConsumerWidget {
               onRecurring: null,
               onMenuExport: null,
             ),
-            // ShimmerList is itself a list: give it the remaining height.
-            const SliverFillRemaining(
-              child: ShimmerList(type: ShimmerListType.group),
+            SliverToBoxAdapter(
+              child: GroupDetailSkeleton(title: listed.displayTitle(myId)),
             ),
           ],
         ),
@@ -91,7 +92,10 @@ class GroupDetailScreen extends ConsumerWidget {
         ),
         body: detailAsync.hasError
             ? _buildErrorState(context, ref, detailAsync.error!)
-            : const ShimmerList(type: ShimmerListType.group),
+            : const SingleChildScrollView(
+                physics: NeverScrollableScrollPhysics(),
+                child: GroupDetailSkeleton(),
+              ),
       );
     }
 

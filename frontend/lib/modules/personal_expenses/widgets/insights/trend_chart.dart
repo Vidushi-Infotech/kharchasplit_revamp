@@ -85,7 +85,7 @@ class TrendChart extends StatelessWidget {
                     getTooltipColor: (_) => AppColors.surface(isDark),
                     tooltipBorder: BorderSide(color: AppColors.divider(isDark)),
                     getTooltipItem: (group, _, rod, _) => BarTooltipItem(
-                      CurrencyFormatter.format(rod.toY, currency: '₹'),
+                      CurrencyFormatter.format(rod.toY),
                       TextStyle(
                         color: rod.color,
                         fontWeight: FontWeight.w700,

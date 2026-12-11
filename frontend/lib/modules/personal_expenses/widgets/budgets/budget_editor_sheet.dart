@@ -11,6 +11,8 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../models/category_model.dart';
 import '../../../../models/personal_budget_model.dart';
 import '../../state/personal_budgets_provider.dart';
+import '../../../../core/utils/decimal_comma_formatter.dart';
+import '../../../../core/currency/currency_icon.dart';
 
 /// Set, change or remove one budget. Opened on a budget (or a category
 /// without one) it edits that; opened from "Add budget" it first asks
@@ -212,8 +214,9 @@ class _BudgetEditorSheetState extends ConsumerState<BudgetEditorSheet> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              prefixIcon: Icons.currency_rupee_rounded,
+              prefixIcon: currencyIcon(),
               inputFormatters: [
+                const DecimalCommaFormatter(),
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
               validator: (v) {
@@ -227,7 +230,7 @@ class _BudgetEditorSheetState extends ConsumerState<BudgetEditorSheet> {
               const SizedBox(height: 6),
               Text(
                 AppStrings.budgetSpentThisMonth(
-                  CurrencyFormatter.format(spent, currency: '₹'),
+                  CurrencyFormatter.format(spent),
                 ),
                 style: AppTextStyles.caption(
                   isDark,

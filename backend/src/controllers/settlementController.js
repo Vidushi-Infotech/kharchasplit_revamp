@@ -7,6 +7,7 @@ import { NotificationService } from '../services/notificationService.js';
 import { cache } from '../services/cacheService.js';
 import { query, transaction } from '../config/database.js';
 import { currencySymbol } from '../utils/currency.js';
+import { toCurrencyCode } from '../utils/currencies.js';
 import { userPairNets, toPaise, fromPaise } from '../services/ledger.js';
 import crypto from 'crypto';
 
@@ -89,7 +90,9 @@ const createSettlement = async (req, res, next) => {
       fromUserId,
       toUserId,
       amount,
-      currency,
+      // Always the group's ISO code: apps sent the symbol ("₹", "£"), which
+      // settle-all and currency conversion (matching on codes) missed.
+      currency: toCurrencyCode(currency) || group?.currency || 'INR',
       notes,
       method,
       paidAt,
@@ -324,6 +327,7 @@ const deleteSettlement = async (req, res, next) => {
           toUserName: receiverName,
           amount: fromPaise(Math.abs(netPaise)),
           currency: currencySymbol(settlement.currency),
+          currencyCode: settlement.currency,
         }, { groupId: counted[0].group_id, settlementId: settlement.id });
       } else {
         const actor = await User.findById(req.user.id);
@@ -374,7 +378,9 @@ const deleteSettlement = async (req, res, next) => {
 const settleAll = async (req, res, next) => {
   try {
     const callerId = req.user.id;
-    const { friendId, currency, method, notes } = req.body;
+    const { friendId, method, notes } = req.body;
+    // A code, or the symbol older apps send ("₹").
+    const currency = toCurrencyCode(req.body.currency) || req.body.currency;
     const expected = new Map(req.body.expected.map((e) => [e.groupId, toPaise(e.amount)]));
     if (friendId === callerId) {
       return res.status(400).json({ success: false, error: 'You can\'t settle up with yourself' });
@@ -458,9 +464,10 @@ const settleAll = async (req, res, next) => {
       );
     }
 
-    // One notification for the one real transfer.
+    // One notification each side for the one real transfer: the friend is
+    // told they were paid, the caller gets a receipt.
     try {
-      await NotificationService.sendToUser(friendId, 'SETTLE_ALL_RECEIVED', {
+      const data = {
         fromUserName: caller.name || 'Someone',
         toUserName: friend.name || '',
         amount: fromPaise(outcome.net),
@@ -469,7 +476,11 @@ const settleAll = async (req, res, next) => {
         groupCount: String(outcome.inserted.length),
         groupName: outcome.inserted.map((r) => r.group_name).join(', '),
         notes: notes || '',
-      }, { batchId: outcome.batchId });
+        method: method || '',
+      };
+      const meta = { batchId: outcome.batchId, dedupeId: outcome.batchId };
+      await NotificationService.sendToUser(friendId, 'SETTLE_ALL_RECEIVED', data, meta);
+      await NotificationService.sendToUser(callerId, 'SETTLEMENT_SENT', data, meta);
     } catch (notifError) {
       console.error('[SettlementController] settle-all notify failed:', notifError);
     }

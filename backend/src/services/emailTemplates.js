@@ -121,12 +121,31 @@ export function renderLayout({ heading, greetingName, paragraphs = [], highlight
 const OPT_OUT = 'You can turn off these emails in the app: Profile → Notifications → Email.';
 const SECURITY_FOOTER = 'This is a security notice and is sent even if notification emails are turned off.';
 
-function fmtWhen(iso) {
+/**
+ * "27 Nov 2026, 02:30 pm IST" in the recipient's time zone (the phone's,
+ * saved by the app), India time until the app has sent one.
+ */
+export function fmtWhen(iso, timeZone) {
   const d = iso ? new Date(iso) : new Date();
-  return d.toLocaleString('en-IN', {
+  const tz = validTimeZone(timeZone) ?? 'Asia/Kolkata';
+  const text = d.toLocaleString('en-IN', {
     day: 'numeric', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata',
-  }) + ' IST';
+    hour: '2-digit', minute: '2-digit', timeZone: tz,
+  });
+  if (tz === 'Asia/Kolkata') return `${text} IST`;
+  const name = new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: 'short' })
+    .formatToParts(d).find((p) => p.type === 'timeZoneName')?.value;
+  return name ? `${text} ${name}` : text;
+}
+
+function validTimeZone(tz) {
+  if (!tz) return undefined;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return tz;
+  } catch {
+    return undefined;
+  }
 }
 
 // =====================
@@ -144,6 +163,61 @@ export function settlementReceived(d, r) {
       highlight: amount,
       details: d.notes ? [['Note', d.notes]] : [],
       footnote: "The balance has been updated in the app. Open the group's Balances tab to see who has settled and who still owes.",
+      footer: OPT_OUT,
+    }),
+  };
+}
+
+const METHOD_LABEL = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', other: 'Other' };
+
+/** Where a payment was recorded: one group, or "3 groups (A, B, C)". */
+function paymentPlace(d) {
+  const n = Number(d.groupCount || 1);
+  return n > 1 ? `${n} groups (${d.groupName})` : `"${d.groupName}"`;
+}
+
+/** The payer's receipt for a payment they recorded. */
+export function settlementSent(d, r) {
+  const amount = formatMoney(d.amount, d.currencyCode);
+  const multi = Number(d.groupCount || 1) > 1;
+  return {
+    subject: `You paid ${d.toUserName} ${amount} on KharchaSplit`,
+    ...renderLayout({
+      heading: 'Payment recorded',
+      greetingName: r.name,
+      paragraphs: [
+        multi
+          ? `You paid ${d.toUserName} ${amount} and settled up across ${paymentPlace(d)}.`
+          : `You paid ${d.toUserName} ${amount} in ${paymentPlace(d)}.`,
+        `${d.toUserName} has been told too.`,
+      ],
+      highlight: amount,
+      details: [
+        ['Paid to', d.toUserName],
+        ...(d.method ? [['Method', METHOD_LABEL[d.method] || d.method]] : []),
+        ...(d.notes ? [['Note', d.notes]] : []),
+        ['When', fmtWhen(null, r.timezone)],
+      ],
+      footnote: "Keep this email as your receipt. If the payment didn't go through, delete it from the group's Payments in the app so the balance opens again.",
+      footer: OPT_OUT,
+    }),
+  };
+}
+
+/** The receiver said they didn't get it, so the payment was removed. */
+export function paymentNotReceived(d, r) {
+  const amount = formatMoney(d.amount, d.currencyCode || d.currency);
+  return {
+    subject: `${d.toUserName} says they didn't receive your ${amount} payment`,
+    ...renderLayout({
+      heading: 'Payment not received',
+      greetingName: r.name,
+      paragraphs: [
+        `${d.toUserName} says they didn't receive the ${amount} you recorded in "${d.groupName}".`,
+        'The payment was removed, so that amount shows as owed again.',
+      ],
+      highlight: amount,
+      footnote: `Check with ${d.toUserName} or your bank / UPI app, then record the payment again once it has gone through.`,
       footer: OPT_OUT,
     }),
   };
@@ -309,6 +383,39 @@ export function weeklySummary(d, r) {
   };
 }
 
+/**
+ * Monthly summary (on by default). The job pre-formats every amount and
+ * passes the .xlsx as `attachments`.
+ */
+export function monthlySummary(d, r) {
+  return {
+    subject: `Your KharchaSplit summary for ${d.monthLabel}`,
+    ...renderLayout({
+      heading: `Your ${d.monthLabel}`,
+      greetingName: r.name,
+      paragraphs: [
+        d.spentText
+          ? `Here's where your money went in ${d.monthLabel}. Your share of group expenses came to ${d.spentText}${d.changeText ? `, ${d.changeText}` : ''}.`
+          : `You had no group expenses in ${d.monthLabel}.`,
+        ...(d.hasFile ? ['Every expense and payment of the month is in the attached Excel file.'] : []),
+      ],
+      highlight: d.spentText || undefined,
+      sections: [
+        ...(d.stats.length ? [{ title: 'At a glance', rows: d.stats }] : []),
+        ...(d.categories.length ? [{ title: 'By category', rows: d.categories }] : []),
+        ...(d.groups.length ? [{ title: 'By group', rows: d.groups }] : []),
+        ...(d.topExpenses.length ? [{ title: 'Biggest expenses (your share)', rows: d.topExpenses }] : []),
+        ...(d.balances.length ? [{ title: 'Open balances right now', rows: d.balances }] : []),
+      ],
+      footnote: d.approx
+        ? `Amounts from groups in other currencies are converted to ${d.currency} at the rate on the last day of the month.`
+        : undefined,
+      footer: 'You get this on the 1st of every month. Turn it off in Profile → Notifications → Monthly summary.',
+    }),
+    attachments: d.attachments || [],
+  };
+}
+
 // =====================
 // Account
 // =====================
@@ -343,7 +450,7 @@ export function newLogin(d, r) {
       paragraphs: ['Your KharchaSplit account was just signed in on a device we have not seen before.'],
       details: [
         ['Device', device],
-        ['When', fmtWhen(d.at)],
+        ['When', fmtWhen(d.at, r.timezone)],
         ...(d.ipAddress ? [['IP address', d.ipAddress]] : []),
       ],
       footnote: "If this was you, you don't need to do anything. If not, open the app → Profile → Security → Sign out everywhere, then reset your password.",
@@ -359,7 +466,7 @@ export function passwordChanged(d, r) {
       heading: 'Password changed',
       greetingName: r.name,
       paragraphs: ['The password for your KharchaSplit account was just changed.'],
-      details: [['When', fmtWhen(d.at)]],
+      details: [['When', fmtWhen(d.at, r.timezone)]],
       footnote: "If you did this, you're all set. If not, reset your password right away using \"Forgot password\" on the sign-in screen.",
       footer: SECURITY_FOOTER,
     }),
@@ -376,7 +483,7 @@ export function accountDeleted(d, r) {
         'Your KharchaSplit account has been deleted as requested, and it can no longer be used to sign in.',
         'Thanks for using KharchaSplit.',
       ],
-      details: [['When', fmtWhen(d.at)]],
+      details: [['When', fmtWhen(d.at, r.timezone)]],
       footnote: "If you didn't request this, reply to this email or contact support as soon as possible.",
       footer: SECURITY_FOOTER,
     }),
@@ -390,7 +497,7 @@ export function sessionsRevoked(d, r) {
       heading: 'Signed out everywhere',
       greetingName: r.name,
       paragraphs: [`Your KharchaSplit account was signed out of ${d.revokedCount} other session${Number(d.revokedCount) === 1 ? '' : 's'}.`],
-      details: [['When', fmtWhen(d.at)]],
+      details: [['When', fmtWhen(d.at, r.timezone)]],
       footnote: "If you didn't do this, reset your password right away using \"Forgot password\" on the sign-in screen.",
       footer: SECURITY_FOOTER,
     }),

@@ -6,6 +6,7 @@ import '../../../components/list/list_components.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../auth/state/auth_provider.dart';
+import '../state/group_detail_provider.dart';
 import '../state/group_ledger.dart';
 import 'group_ledger_rows.dart';
 
@@ -30,6 +31,11 @@ class GroupLedgerSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(groupLedgerProvider(groupId)) ?? const [];
     final myId = ref.watch(myIdProvider);
+    // Simplified: who pays whom follows the plan, not each expense, so
+    // per-expense Pay / Remind would point at the wrong person.
+    final simplified = ref.watch(
+      groupDetailProvider(groupId).select((d) => d.value?.group.simplifyDebts),
+    );
     if (items.isEmpty) {
       return SliverFillRemaining(
         hasScrollBody: false,
@@ -50,6 +56,7 @@ class GroupLedgerSliver extends ConsumerWidget {
             key: ValueKey('e_${expense.id}'),
             expense: expense,
             myId: myId,
+            groupId: simplified == true ? null : groupId,
           ),
           LedgerPayment(:final settlement) => GroupPaymentRow(
             key: ValueKey('s_${settlement.id}'),

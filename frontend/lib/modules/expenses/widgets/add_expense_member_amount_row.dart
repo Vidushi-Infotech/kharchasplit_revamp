@@ -5,6 +5,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../models/models.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
 
 /// One member with an amount field — used by the "Multiple people" payer
 /// sheet and the "By adjustment" split. Optional tick box (who's in) and a
@@ -139,6 +140,7 @@ class AddExpenseMemberAmountRow extends StatelessWidget {
                     decimal: true,
                     signed: signed,
                   ),
+                  inputFormatters: const [DecimalCommaFormatter()],
                   style: AppTextStyles.body2(isDark),
                   decoration: InputDecoration(
                     prefixText: currency,

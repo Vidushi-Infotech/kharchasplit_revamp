@@ -104,4 +104,11 @@ void main() {
     expect(d.description, 'Haircut');
     expect(_p('').amount, isNull);
   });
+
+  test('euros, dollars and pounds are amounts too', () {
+    expect(_p('spent 25 euros on dinner').amount, 25);
+    expect(_p('€12 coffee').amount, 12);
+    expect(_p('paid 40 dollars for taxi').amount, 40);
+    expect(_p('groceries 18 pounds').amount, 18);
+  });
 }

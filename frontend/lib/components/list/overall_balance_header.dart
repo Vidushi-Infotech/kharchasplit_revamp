@@ -9,14 +9,20 @@ class OverallBalanceHeader extends StatelessWidget {
   const OverallBalanceHeader({
     super.key,
     required this.net,
-    this.currency = '₹',
+    this.currency,
+    this.approx = false,
     this.trailing,
     this.onTap,
   });
 
   /// Positive = you are owed overall, negative = you owe.
   final double net;
-  final String currency;
+
+  /// ISO code or symbol; null = the user's home currency.
+  final String? currency;
+
+  /// Includes amounts converted from other currencies: shown with "≈".
+  final bool approx;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -24,7 +30,9 @@ class OverallBalanceHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tone = BalanceTone.fromAmount(net);
-    final amount = CurrencyFormatter.format(net.abs(), currency: currency);
+    final amount =
+        '${approx ? '≈ ' : ''}'
+        '${CurrencyFormatter.format(net.abs(), currency: currency)}';
     final text = switch (tone) {
       BalanceTone.owed => AppStrings.overallYouAreOwed(amount),
       BalanceTone.owe => AppStrings.overallYouOwe(amount),
@@ -40,9 +48,9 @@ class OverallBalanceHeader extends StatelessWidget {
               child: Text(
                 text,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: tone.color(isDark),
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: tone.color(isDark),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             ?trailing,

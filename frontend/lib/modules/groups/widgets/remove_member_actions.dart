@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../data/groups/groups_repository.dart';
 import '../../../models/user_model.dart';
@@ -159,9 +160,11 @@ Future<bool?> showWriteOffDialog(
   UnsettledBalancesInfo info,
 ) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
-  final currency = info.currency == 'INR' ? '₹' : info.currency;
-  String fmt(double v) =>
-      '$currency${v.abs().toStringAsFixed(v.abs() == v.abs().roundToDouble() ? 0 : 2)}';
+  String fmt(double v) => CurrencyFormatter.format(
+    v.abs(),
+    currency: info.currency,
+    decimalPlaces: v.abs() == v.abs().roundToDouble() ? 0 : null,
+  );
   return showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(

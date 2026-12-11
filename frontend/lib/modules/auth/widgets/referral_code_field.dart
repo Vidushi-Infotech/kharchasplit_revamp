@@ -118,6 +118,8 @@ class _ReferralCodeFieldState extends State<ReferralCodeField>
                   label: 'Referral Code',
                   hint: 'Enter code (e.g., FRIEND50)',
                   controller: widget.controller,
+                  keyboardType: TextInputType.visiblePassword,
+                  textCapitalization: TextCapitalization.characters,
                   prefixIcon: Icons.card_giftcard_rounded,
                 ),
                 const SizedBox(height: 8),

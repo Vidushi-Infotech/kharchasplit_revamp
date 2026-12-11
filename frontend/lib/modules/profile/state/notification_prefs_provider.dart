@@ -6,11 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../auth/state/auth_provider.dart';
 
-/// Notification preferences. The 9 fields with a corresponding backend
+/// Notification preferences. The 10 fields with a corresponding backend
 /// column (push/email, new_expense, group_invite, payment_received,
-/// settlement_reminder, comment_mention, weekly_summary, product_updates)
-/// are synced. `monthlySummary` and `tipsAndOffers` are UI-only for now
-/// — they stay local until the backend grows columns for them.
+/// settlement_reminder, comment_mention, weekly_summary, monthly_summary,
+/// product_updates) are synced. `tipsAndOffers` is UI-only for now — it
+/// stays local until the backend grows a column for it.
 class NotificationPrefs {
   const NotificationPrefs({
     this.pushEnabled = true,
@@ -21,7 +21,7 @@ class NotificationPrefs {
     this.settlementReminder = true,
     this.commentMention = true,
     this.weeklySummary = false,
-    this.monthlySummary = false,
+    this.monthlySummary = true,
     this.productUpdates = false,
     this.tipsAndOffers = false,
   });
@@ -79,14 +79,14 @@ class NotificationPrefs {
       settlementReminder: b('settlementReminder', true),
       commentMention: b('commentMention', true),
       weeklySummary: b('weeklySummary', false),
+      monthlySummary: b('monthlySummary', true),
       productUpdates: b('productUpdates', false),
-      // monthlySummary and tipsAndOffers are not on the backend yet —
-      // keep the existing local value.
+      // tipsAndOffers is not on the backend yet.
     );
   }
 
-  /// Only the 9 server-known fields are serialised. The two UI-only
-  /// toggles are intentionally excluded.
+  /// Only the server-known fields are serialised; `tipsAndOffers` is
+  /// intentionally excluded.
   Map<String, dynamic> toServerJson() => {
         'pushEnabled': pushEnabled,
         'emailEnabled': emailEnabled,
@@ -96,6 +96,7 @@ class NotificationPrefs {
         'settlementReminder': settlementReminder,
         'commentMention': commentMention,
         'weeklySummary': weeklySummary,
+        'monthlySummary': monthlySummary,
         'productUpdates': productUpdates,
       };
 }

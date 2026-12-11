@@ -267,7 +267,13 @@ class _PickGroupForExpenseSheetState
                             ),
                           ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            6,
+                            20,
+                            // The last rows scroll up from under the keyboard.
+                            MediaQuery.viewInsetsOf(context).bottom,
+                          ),
                           sliver: SliverList.builder(
                             itemCount: visible.length,
                             itemBuilder: (context, i) => Padding(

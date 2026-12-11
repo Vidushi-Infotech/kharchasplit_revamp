@@ -10,6 +10,7 @@ import '../../../models/settlement_model.dart';
 import '../../expenses/widgets/recurring_badge.dart';
 import '../../outbox/widgets/sync_badge.dart';
 import '../state/group_ledger.dart';
+import 'expense_row_action.dart';
 
 /// Leading block shared by both rows: date badge, then the tile.
 Widget _leading(DateTime date, Widget tile) => Row(
@@ -21,10 +22,18 @@ Widget _leading(DateTime date, Widget tile) => Row(
 /// "you borrowed ₹500.00" on the right. Label and amount come from one
 /// [ExpenseRowView] tone, so their colors always agree.
 class GroupExpenseRow extends StatelessWidget {
-  const GroupExpenseRow({super.key, required this.expense, required this.myId});
+  const GroupExpenseRow({
+    super.key,
+    required this.expense,
+    required this.myId,
+    this.groupId,
+  });
 
   final ExpenseModel expense;
   final String? myId;
+
+  /// When set, a Pay / Remind sits under the amount.
+  final String? groupId;
 
   @override
   Widget build(BuildContext context) {
@@ -64,12 +73,23 @@ class GroupExpenseRow extends StatelessWidget {
             ],
           ),
       ],
-      trailing: BalanceAmountLabel(
-        tone: view.tone,
-        amount: view.amount,
-        currency: expense.currency,
-        forExpense: true,
-        label: label,
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          BalanceAmountLabel(
+            tone: view.tone,
+            amount: view.amount,
+            currency: expense.currency,
+            forExpense: true,
+            label: label,
+          ),
+          if (groupId != null && showAmount && !expense.isPendingSync)
+            ExpenseRowAction(
+              groupId: groupId!,
+              counterparts: view.counterparts,
+            ),
+        ],
       ),
       semanticsLabel:
           '${expense.title}, ${view.payerLine}, '

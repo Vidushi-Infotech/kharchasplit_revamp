@@ -11,6 +11,7 @@ import { templateFrom, insertRuleWithFirstExpense } from '../services/recurringS
 import { prepareFx } from '../services/fxService.js';
 import { saveReceipt, deleteReceipt } from '../services/receiptStore.js';
 import { parsePayers, largestPayer, checkTotals, splitInput } from '../utils/expenseInput.js';
+import { toCurrencyCode } from '../utils/currencies.js';
 
 /**
  * Get expenses for a group
@@ -165,6 +166,10 @@ const createExpense = async (req, res, next) => {
       throw e;
     }
 
+    // An expense's amounts are always in its group's currency (prepareFx
+    // converted any other); a body without a currency, or with an older
+    // app's symbol, still gets the group's code, not a default rupee.
+    req.body.currency = fxGroup?.currency || toCurrencyCode(req.body.currency) || 'INR';
     const {
       groupId,
       description,
@@ -274,7 +279,7 @@ const createExpense = async (req, res, next) => {
       group.name,
       description,
       amount,
-      currency || 'USD'
+      currency
     );
 
     // Push notify other group members (excluding the payer).
@@ -349,8 +354,8 @@ const updateExpense = async (req, res, next) => {
     // edit that changes the amount without currency info (older app) drops
     // the stale original-currency record.
     let fx;
+    const g = await Group.findById(existingExpense.group_id);
     try {
-      const g = await Group.findById(existingExpense.group_id);
       ({ body: req.body, fx } = await prepareFx(req.body, g?.currency));
     } catch (e) {
       if (e.status) return res.status(e.status).json({ success: false, code: e.code, error: e.message });
@@ -359,6 +364,7 @@ const updateExpense = async (req, res, next) => {
     if (!fx && req.body.amount !== undefined && existingExpense.original_currency) {
       fx = { originalAmount: null, originalCurrency: null, fxRate: null, fxDate: null };
     }
+    if (req.body.currency !== undefined && g?.currency) req.body.currency = g.currency;
     ({ amount, currency, participants } = req.body);
     let receiptPath;
     let oldReceiptPath;

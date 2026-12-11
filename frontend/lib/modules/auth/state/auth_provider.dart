@@ -8,6 +8,8 @@ import '../../../core/storage/local_store.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/services/push_service.dart';
+import '../../../core/currency/app_currency.dart';
+import '../../../core/phone/phone_numbers.dart';
 import '../../../data/auth/auth_repository.dart';
 import '../../../models/user_model.dart';
 import '../../groups/state/group_detail_provider.dart';
@@ -22,6 +24,7 @@ class AuthData {
     this.errorMessage,
     this.successMessage,
     this.needsProfileSetup = false,
+    this.sessionEnded = false,
   });
 
   final AuthState state;
@@ -34,6 +37,10 @@ class AuthData {
   /// router uses this to send them to ProfileSetupScreen instead of the
   /// dashboard.
   final bool needsProfileSetup;
+
+  /// Signed out by the server (the session was ended elsewhere), not by
+  /// the user: the app goes back to sign-in by itself.
+  final bool sessionEnded;
 
   bool get isAuthenticated => user != null;
 
@@ -51,16 +58,15 @@ class AuthData {
       state: state ?? this.state,
       user: clearUser ? null : (user ?? this.user),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
-      successMessage:
-          clearSuccess ? null : (successMessage ?? this.successMessage),
+      successMessage: clearSuccess
+          ? null
+          : (successMessage ?? this.successMessage),
       needsProfileSetup: needsProfileSetup ?? this.needsProfileSetup,
     );
   }
 }
 
-final authProvider = NotifierProvider<AuthNotifier, AuthData>(
-  AuthNotifier.new,
-);
+final authProvider = NotifierProvider<AuthNotifier, AuthData>(AuthNotifier.new);
 
 /// Selector that exposes only the signed-in user's id. Widgets that
 /// previously did `ref.watch(authProvider).user?.id` were rebuilt every
@@ -77,6 +83,22 @@ class AuthNotifier extends Notifier<AuthData> {
 
   @override
   AuthData build() {
+    // Numbers without a country code are read in the user's own country.
+    listenSelf((prev, next) {
+      if (prev?.user?.phone != next.user?.phone) {
+        PhoneNumbers.setUserPhone(next.user?.phone);
+      }
+      AppCurrency.home = next.user?.preferredCurrency ?? 'INR';
+    });
+    // The server ended this session (signed out on another device,
+    // removed in Sessions, unused for a year): back to sign-in. The API
+    // client has already dropped the tokens.
+    final sub = _apiClient.onUnauthorized.listen((_) async {
+      if (state.user == null) return;
+      await LocalStore.clearUserData();
+      state = const AuthData(sessionEnded: true);
+    });
+    ref.onDispose(sub.cancel);
     _hydrateFromStorage();
     return const AuthData();
   }
@@ -90,8 +112,22 @@ class AuthNotifier extends Notifier<AuthData> {
       // Fetch fresh data from server in background to sync across devices.
       unawaited(_refreshFromServer(user.id));
     } catch (_) {
-      // Stored payload no longer matches model — drop it silently.
-      await _apiClient.tokens.clear();
+      // The saved profile doesn't read with this version of the app (it
+      // changed in an update). The session itself is fine: keep it and
+      // load the profile from the server instead of signing out.
+      final id = stored['id'];
+      if (id is String && id.isNotEmpty) {
+        state = state.copyWith(
+          user: UserModel(
+            id: id,
+            name: '',
+            email: '',
+            phone: '',
+            createdAt: DateTime.now(),
+          ),
+        );
+        unawaited(_refreshFromServer(id));
+      }
     }
   }
 
@@ -261,10 +297,12 @@ class AuthNotifier extends Notifier<AuthData> {
       needsProfileSetup: result.needsProfileSetup,
     );
     if (PushService.isSupportedPlatform) {
-      unawaited(PushService.instance.registerWithBackend(
-        dio: _apiClient.dio,
-        userId: user.id,
-      ));
+      unawaited(
+        PushService.instance.registerWithBackend(
+          dio: _apiClient.dio,
+          userId: user.id,
+        ),
+      );
     }
   }
 
@@ -275,6 +313,12 @@ class AuthNotifier extends Notifier<AuthData> {
     String? email,
     String? profileImageBase64,
     String? preferredCurrency,
+    String? currencySource,
+    String? countryCode,
+    String? timezone,
+    // A background save (currency set-up, time zone): no loading /
+    // success state, no group refresh.
+    bool silent = false,
   }) async {
     final user = state.user;
     if (user == null) {
@@ -293,14 +337,16 @@ class AuthNotifier extends Notifier<AuthData> {
     if (preferredCurrency != null) {
       payload['preferredCurrency'] = preferredCurrency;
     }
+    if (currencySource != null) payload['currencySource'] = currencySource;
+    if (countryCode != null) payload['countryCode'] = countryCode;
+    if (timezone != null) payload['timezone'] = timezone;
     if (payload.isEmpty) return true;
 
-    state = state.copyWith(state: AuthState.loading, clearError: true);
+    if (!silent) {
+      state = state.copyWith(state: AuthState.loading, clearError: true);
+    }
     try {
-      final res = await _apiClient.dio.put(
-        '/users/${user.id}',
-        data: payload,
-      );
+      final res = await _apiClient.dio.put('/users/${user.id}', data: payload);
       final body = res.data;
       final data = body is Map ? body['data'] : null;
       final updated = data is Map<String, dynamic>
@@ -308,17 +354,24 @@ class AuthNotifier extends Notifier<AuthData> {
           : user.copyWith(
               name: (payload['name'] as String?) ?? user.name,
               email: (payload['email'] as String?) ?? user.email,
-              avatarUrl: (payload['profileImageBase64'] as String?) ??
-                  user.avatarUrl,
+              avatarUrl:
+                  (payload['profileImageBase64'] as String?) ?? user.avatarUrl,
               preferredCurrency:
                   (payload['preferredCurrency'] as String?) ??
-                      user.preferredCurrency,
+                  user.preferredCurrency,
+              currencySource: currencySource,
+              countryCode: countryCode,
+              timezone: timezone,
             );
       await _apiClient.tokens.saveUser(updated.toJson());
       // Profile setup is complete once both a name and an email are on
       // file (email is required so the user can receive password-reset OTPs).
-      final clearedSetup = updated.name.trim().isNotEmpty &&
-          updated.email.trim().isNotEmpty;
+      final clearedSetup =
+          updated.name.trim().isNotEmpty && updated.email.trim().isNotEmpty;
+      if (silent) {
+        state = state.copyWith(user: updated);
+        return true;
+      }
       state = state.copyWith(
         state: AuthState.success,
         user: updated,
@@ -340,6 +393,7 @@ class AuthNotifier extends Notifier<AuthData> {
       });
       return true;
     } catch (e) {
+      if (silent) return false;
       state = state.copyWith(
         state: AuthState.error,
         errorMessage: _readableError(e),
@@ -358,7 +412,9 @@ class AuthNotifier extends Notifier<AuthData> {
           dio: _apiClient.dio,
           userId: user.id,
         );
-      } catch (_) {/* don't block logout on unregister failure */}
+      } catch (_) {
+        /* don't block logout on unregister failure */
+      }
     }
     final refresh = await _apiClient.tokens.readRefreshToken();
     if (refresh != null) {
@@ -419,20 +475,16 @@ class AuthNotifier extends Notifier<AuthData> {
     );
   }
 
-  /// Backend expects E.164 (`^\+?[1-9]\d{1,14}$`). For convenience the UI
-  /// accepts a bare 10-digit Indian mobile number and we prepend +91 here.
-  String _normalizePhone(String input) {
-    final cleaned = input.trim().replaceAll(RegExp(r'\s+'), '');
-    if (cleaned.startsWith('+')) return cleaned;
-    if (RegExp(r'^\d{10}$').hasMatch(cleaned)) return '+91$cleaned';
-    return cleaned;
-  }
+  /// Backend expects E.164. The screens send it; anything else (a bare
+  /// local number) is read in the user's country.
+  String _normalizePhone(String input) => PhoneNumbers.normalize(input);
 
   String _readableError(Object e) {
     if (e is AuthException) return e.message;
     if (e is DioException) {
       final body = e.response?.data;
-      if (body is Map && body['error'] is String) return body['error'] as String;
+      if (body is Map && body['error'] is String)
+        return body['error'] as String;
       if (e.type == DioExceptionType.connectionError ||
           e.type == DioExceptionType.connectionTimeout) {
         return 'Could not reach the server. Check your connection.';

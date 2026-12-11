@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/currency_catalog.dart';
 import '../../../core/theme/app_text_styles.dart';
 
 class DefaultCurrencyOption {
@@ -10,21 +12,14 @@ class DefaultCurrencyOption {
   final String name;
 }
 
-/// Default-currency picker for the (hidden) Preferences row.
+/// Home-currency picker for Account → Currency.
 class DefaultCurrencyPicker {
   DefaultCurrencyPicker._();
 
-  /// Currencies KharchaSplit ships with. Easy to extend later.
-  static const List<DefaultCurrencyOption> options = [
-    DefaultCurrencyOption('INR', '₹', 'Indian Rupee'),
-    DefaultCurrencyOption('USD', '\$', 'US Dollar'),
-    DefaultCurrencyOption('EUR', '€', 'Euro'),
-    DefaultCurrencyOption('GBP', '£', 'British Pound'),
-    DefaultCurrencyOption('AED', 'د.إ', 'UAE Dirham'),
-    DefaultCurrencyOption('SGD', 'S\$', 'Singapore Dollar'),
-    DefaultCurrencyOption('AUD', 'A\$', 'Australian Dollar'),
-    DefaultCurrencyOption('CAD', 'C\$', 'Canadian Dollar'),
-    DefaultCurrencyOption('JPY', '¥', 'Japanese Yen'),
+  /// Every currency the app can convert ([CurrencyCatalog]).
+  static final List<DefaultCurrencyOption> options = [
+    for (final c in CurrencyCatalog.all)
+      DefaultCurrencyOption(c.code, c.symbol, c.name),
   ];
 
   static String labelFor(String code) {
@@ -39,6 +34,8 @@ class DefaultCurrencyPicker {
     BuildContext context, {
     required String current,
     required ValueChanged<String> onSelected,
+    // What the currency is for, under the title.
+    String subtitle = AppStrings.homeCurrencyPickerHint,
   }) {
     showModalBottomSheet<void>(
       context: context,
@@ -48,6 +45,7 @@ class DefaultCurrencyPicker {
       useSafeArea: true,
       builder: (sheetContext) => _CurrencyPickerSheet(
         current: current,
+        subtitle: subtitle,
         onSelected: (code) {
           Navigator.of(sheetContext).pop();
           onSelected(code);
@@ -58,9 +56,14 @@ class DefaultCurrencyPicker {
 }
 
 class _CurrencyPickerSheet extends StatelessWidget {
-  const _CurrencyPickerSheet({required this.current, required this.onSelected});
+  const _CurrencyPickerSheet({
+    required this.current,
+    required this.subtitle,
+    required this.onSelected,
+  });
 
   final String current;
+  final String subtitle;
   final ValueChanged<String> onSelected;
 
   @override
@@ -97,7 +100,7 @@ class _CurrencyPickerSheet extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Default currency',
+                        'Currency',
                         style: AppTextStyles.body1(isDark).copyWith(
                           fontWeight: FontWeight.w700,
                           fontSize: 17,
@@ -137,7 +140,7 @@ class _CurrencyPickerSheet extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(
-                  'Used as the default for new groups and personal expenses.',
+                  subtitle,
                   style: AppTextStyles.caption(
                     isDark,
                   ).copyWith(color: AppColors.textSecondary(isDark)),

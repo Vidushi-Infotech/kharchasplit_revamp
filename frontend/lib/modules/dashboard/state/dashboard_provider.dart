@@ -14,6 +14,8 @@ class DashboardData {
     required this.youOwe,
     required this.recentGroups,
     required this.recentExpenses,
+    this.currency,
+    this.approx = false,
   });
 
   final double totalBalance;
@@ -21,6 +23,12 @@ class DashboardData {
   final double youOwe;
   final List<GroupModel> recentGroups;
   final List<ExpenseModel> recentExpenses;
+
+  /// Currency of the totals (home currency); null = rupees (old server).
+  final String? currency;
+
+  /// Other currencies were converted into the totals at today's rate.
+  final bool approx;
 
   static const empty = DashboardData(
     totalBalance: 0,
@@ -31,17 +39,20 @@ class DashboardData {
   );
 
   DashboardData copyWith({List<GroupModel>? recentGroups}) => DashboardData(
-        totalBalance: totalBalance,
-        youAreOwed: youAreOwed,
-        youOwe: youOwe,
-        recentGroups: recentGroups ?? this.recentGroups,
-        recentExpenses: recentExpenses,
-      );
+    totalBalance: totalBalance,
+    youAreOwed: youAreOwed,
+    youOwe: youOwe,
+    recentGroups: recentGroups ?? this.recentGroups,
+    recentExpenses: recentExpenses,
+    currency: currency,
+    approx: approx,
+  );
 }
 
 final dashboardProvider =
     AsyncNotifierProvider<DashboardNotifier, DashboardData>(
-        DashboardNotifier.new);
+      DashboardNotifier.new,
+    );
 
 class DashboardNotifier extends AsyncNotifier<DashboardData> {
   static const int _recentGroupsCount = 5;
@@ -62,9 +73,11 @@ class DashboardNotifier extends AsyncNotifier<DashboardData> {
     ref.listen(groupsProvider.select((s) => s.value), (_, groups) {
       final current = state.value;
       if (groups == null || current == null) return;
-      state = AsyncData(current.copyWith(
-        recentGroups: groups.take(_recentGroupsCount).toList(),
-      ));
+      state = AsyncData(
+        current.copyWith(
+          recentGroups: groups.take(_recentGroupsCount).toList(),
+        ),
+      );
     });
 
     if (user == null) return DashboardData.empty;
@@ -100,6 +113,8 @@ class DashboardNotifier extends AsyncNotifier<DashboardData> {
       youOwe: summary.youOwe,
       recentGroups: recentGroups,
       recentExpenses: summary.recentExpenses,
+      currency: summary.currency,
+      approx: summary.approx,
     );
   }
 

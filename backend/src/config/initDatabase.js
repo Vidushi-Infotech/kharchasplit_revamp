@@ -1,4 +1,5 @@
 import { query } from './database.js';
+import { PHONE_KEY_SQL } from '../utils/phone.js';
 
 /**
  * Database initialization script
@@ -542,6 +543,25 @@ const columnAdditions = [
   // 028: the bill a payment was for.
   { table: 'personal_expenses', column: 'bill_id', type: 'UUID REFERENCES personal_bills(id) ON DELETE SET NULL' },
 
+  // 031: multi-currency. Where the user is (country, for their home
+  // currency), whether they picked the currency themselves, and their time
+  // zone. A budget / account / bill without a currency is in the user's
+  // home currency (users.preferred_currency).
+  { table: 'users', column: 'country_code', type: 'VARCHAR(2)' },
+  { table: 'users', column: 'currency_source', type: "VARCHAR(10) NOT NULL DEFAULT 'default'" },
+  { table: 'users', column: 'timezone', type: 'VARCHAR(40)' },
+  { table: 'personal_budgets', column: 'currency', type: 'VARCHAR(10)' },
+  { table: 'personal_accounts', column: 'currency', type: 'VARCHAR(10)' },
+  { table: 'personal_bills', column: 'currency', type: 'VARCHAR(10)' },
+  { table: 'fx_rates', column: 'source', type: 'VARCHAR(20)' },
+  // PayPal.me / Revolut.me link, for being paid outside India (utils/paymentLink.js).
+  { table: 'users', column: 'payment_link', type: 'VARCHAR(200)' },
+
+  // 032: monthly summary email (on by default) and email attachments
+  // (the summary's .xlsx), as JSON [{ filename, contentType, content }].
+  { table: 'notification_prefs', column: 'monthly_summary', type: 'BOOLEAN NOT NULL DEFAULT TRUE' },
+  { table: 'email_outbox', column: 'attachments', type: 'JSONB' },
+
   // 013: OTPs for password reset / email verification go by email.
   { table: 'otps', column: 'email', type: 'VARCHAR(255)' },
   { table: 'otps', column: 'purpose', type: "VARCHAR(32) NOT NULL DEFAULT 'login'" },
@@ -587,8 +607,9 @@ const createIndexesSQL = `
 -- =====================================================
 CREATE INDEX IF NOT EXISTS idx_users_fcm_token ON users(fcm_token) WHERE fcm_token IS NOT NULL;
 
--- Functional index for normalized phone lookups (last 10 digits)
-CREATE INDEX IF NOT EXISTS idx_users_phone_normalized ON users(RIGHT(REGEXP_REPLACE(phone_number, '[^0-9]', '', 'g'), 10));
+-- Phone lookups by phone_key() (full international number, see utils/phone.js)
+CREATE INDEX IF NOT EXISTS idx_users_phone_key ON users(phone_key(phone_number));
+CREATE INDEX IF NOT EXISTS idx_pending_invites_phone_key ON pending_group_invites(phone_key(phone_number));
 
 -- Case-insensitive email lookup (forgot-password / duplicate-check).
 -- Partial: skips soft-deleted rows + rows where email is missing.
@@ -827,6 +848,13 @@ export async function initializeDatabase() {
       await query('ALTER TABLE otps ALTER COLUMN phone_number DROP NOT NULL');
     } catch (error) {
       console.error('  ⚠️ otps.phone_number:', error.message);
+    }
+
+    // 030: phone_key(), needed by the phone indexes below. Idempotent.
+    try {
+      await query(PHONE_KEY_SQL);
+    } catch (error) {
+      console.error('  ⚠️ phone_key():', error.message);
     }
 
     // Step 3: Create indexes

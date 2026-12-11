@@ -15,7 +15,9 @@ class OwedToMeScreen extends ConsumerWidget {
     final total = ref.watch(totalOwedToMeProvider);
     return BalanceBreakdownView(
       overline: "YOU'RE OWED",
-      total: total,
+      total: total.amount,
+      currency: total.currency,
+      approx: total.approx,
       amountSign: '+',
       subtitle: groups.isEmpty
           ? 'No outstanding amounts'

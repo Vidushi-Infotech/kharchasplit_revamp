@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/name_format.dart';
 import '../../../models/user_model.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
 
 /// Centre of the Record a payment screen (Splitwise style):
 /// (you) → (them), "You paid Asha K." and the big editable amount in the
@@ -90,6 +91,7 @@ class RecordPaymentHeader extends StatelessWidget {
                 decimal: true,
               ),
               inputFormatters: [
+                const DecimalCommaFormatter(),
                 FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
               ],
               style: big,

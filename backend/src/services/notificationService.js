@@ -48,6 +48,17 @@ const NOTIFICATION_TYPES = {
     prefKey: 'payment_received',
     email: EmailTemplates.settlementReceived,
   },
+  // The payer's receipt for a payment they recorded (one group or settle-all).
+  SETTLEMENT_SENT: {
+    title: 'Payment recorded',
+    getBody: (data) => (Number(data.groupCount || 1) > 1
+      ? `You paid ${data.toUserName} ${data.currency}${data.amount} and settled up across ${data.groupCount} groups`
+      : `You paid ${data.toUserName} ${data.currency}${data.amount}`
+        + (data.groupName ? ` in "${data.groupName}"` : '')),
+    channelId: 'payments',
+    prefKey: 'payment_received',
+    email: EmailTemplates.settlementSent,
+  },
   SETTLE_ALL_RECEIVED: {
     title: 'Payment received',
     getBody: (data) => (data.groupCount === '1'
@@ -91,6 +102,7 @@ const NOTIFICATION_TYPES = {
     getBody: (data) => `${data.toUserName} says they didn't receive your ${data.currency}${data.amount} payment in "${data.groupName}". It was removed, so the balance is open again`,
     channelId: 'payments',
     prefKey: 'payment_received',
+    email: EmailTemplates.paymentNotReceived,
   },
 
   GROUP_INVITE: {
@@ -150,6 +162,15 @@ const NOTIFICATION_TYPES = {
     channelId: 'groups',
     prefKey: null,
   },
+  // Per member: what the switch means for them ("You now pay Max €25.00.").
+  SIMPLIFY_DEBTS_CHANGED: {
+    title: 'Group debts updated',
+    getBody: (data) => `${data.actorName} turned ${data.enabled === 'true' || data.enabled === true ? 'on' : 'off'}`
+      + ` simplify debts in "${data.groupName}". ${data.plan}`,
+    channelId: 'groups',
+    prefKey: null,
+  },
+
   MEMBER_ADDED: {
     title: 'New member',
     getBody: (data) => `${data.memberName} joined "${data.groupName}"`,
@@ -174,7 +195,9 @@ const NOTIFICATION_TYPES = {
   // Personal mode bill reminder (jobs/billReminderJob.js).
   PERSONAL_BILL_DUE: {
     title: 'Bill due',
-    getBody: (data) => `${data.name} (₹${data.amount}) is due ${data.when}`,
+    // amount arrives formatted with its currency ("€45.00"); older jobs sent
+    // a bare rupee number.
+    getBody: (data) => `${data.name} (${/^[\d.,]+$/.test(String(data.amount)) ? '₹' : ''}${data.amount}) is due ${data.when}`,
     channelId: 'payments',
     prefKey: null,
   },
@@ -239,6 +262,17 @@ const NOTIFICATION_TYPES = {
     push: false,
     email: EmailTemplates.weeklySummary,
   },
+  // 1st of each month: last month's breakdown, with an .xlsx attached
+  // (jobs/monthlySummaryJob.js). On by default.
+  MONTHLY_SUMMARY: {
+    title: 'Your monthly summary',
+    getBody: (data) => `Your ${data.monthLabel} summary is in your email`,
+    channelId: 'account',
+    prefKey: 'monthly_summary',
+    inbox: false,
+    push: false,
+    email: EmailTemplates.monthlySummary,
+  },
   WELCOME: {
     title: 'Welcome to KharchaSplit',
     getBody: () => 'Your account is ready',
@@ -270,6 +304,7 @@ const DEFAULT_PREFS = {
   settlement_reminder: true,
   comment_mention: true,
   weekly_summary: false,
+  monthly_summary: true,
   product_updates: false,
 };
 
@@ -290,7 +325,7 @@ class NotificationService {
     const result = await query(
       `SELECT user_id, push_enabled, email_enabled, new_expense, group_invite,
               payment_received, settlement_reminder, comment_mention,
-              weekly_summary, product_updates
+              weekly_summary, monthly_summary, product_updates
          FROM notification_prefs
         WHERE user_id = ANY($1::uuid[])`,
       [userIds],
@@ -308,6 +343,7 @@ class NotificationService {
         settlement_reminder: row.settlement_reminder,
         comment_mention: row.comment_mention,
         weekly_summary: row.weekly_summary,
+        monthly_summary: row.monthly_summary,
         product_updates: row.product_updates,
       };
     }
@@ -345,7 +381,7 @@ class NotificationService {
       // Security mail still reaches a just-deleted account, so no
       // deleted_at filter for those.
       const result = await query(
-        `SELECT id, name, email, email_verified_at
+        `SELECT id, name, email, email_verified_at, timezone
            FROM users
           WHERE id = ANY($1::uuid[])
             ${config.security ? '' : 'AND deleted_at IS NULL'}`,
@@ -371,11 +407,11 @@ class NotificationService {
       try {
         const { emailContext, ...rest } = additionalData;
         const perRecipient = emailContext?.[r.id] || {};
-        const { subject, text, html } = config.email({ ...rest, ...data, ...perRecipient }, r);
+        const { subject, text, html, attachments } = config.email({ ...rest, ...data, ...perRecipient }, r);
         // One mail per (type, entity, recipient) — a retried request is a no-op.
         const entity = additionalData.dedupeId || additionalData.settlementId || additionalData.expenseId;
         const dedupeKey = entity ? `${type}:${entity}:${r.id}` : null;
-        await enqueueEmail({ userId: r.id, toEmail: r.email, type, subject, text, html, dedupeKey });
+        await enqueueEmail({ userId: r.id, toEmail: r.email, type, subject, text, html, dedupeKey, attachments });
       } catch (err) {
         logger.error({ err, type, userId: r.id }, '[NotificationService] email queue failed');
       }
@@ -723,11 +759,12 @@ class NotificationService {
   // =====================
 
   /**
-   * Settlements are final on creation — only the recipient is told
-   * (inbox + push + email).
+   * Settlements are final on creation. Both sides are told (inbox + push +
+   * email, per their prefs): the receiver that they were paid, the payer a
+   * receipt of what they recorded.
    */
   static async notifySettlementCreated(groupId, settlement, fromUserName, toUserName, extra = {}) {
-    return this.sendToUser(settlement.to_user_id, 'SETTLEMENT_CREATED', {
+    const data = {
       fromUserName,
       toUserName,
       amount: settlement.amount,
@@ -735,8 +772,12 @@ class NotificationService {
       currencyCode: settlement.currency,
       groupName: extra.groupName || '',
       notes: settlement.notes || '',
+      method: settlement.method || '',
       groupId,
-    }, { groupId, settlementId: settlement.id });
+    };
+    const meta = { groupId, settlementId: settlement.id };
+    await this.sendToUser(settlement.to_user_id, 'SETTLEMENT_CREATED', data, meta);
+    return this.sendToUser(settlement.from_user_id, 'SETTLEMENT_SENT', data, meta);
   }
 
   static async notifySettlementConfirmed(groupId, settlement, fromUserName, toUserName, excludeUserId) {
@@ -783,7 +824,8 @@ class NotificationService {
       ),
     ]);
     const memberNames = await query(
-      `SELECT gm.user_id, COALESCE(u.name, gm.name) AS name
+      `SELECT gm.user_id, CASE WHEN u.is_placeholder THEN COALESCE(NULLIF(TRIM(gm.name), ''), u.name)
+                     ELSE COALESCE(NULLIF(TRIM(u.name), ''), gm.name) END AS name
          FROM group_members gm LEFT JOIN users u ON u.id = gm.user_id
         WHERE gm.group_id = $1`,
       [groupId],

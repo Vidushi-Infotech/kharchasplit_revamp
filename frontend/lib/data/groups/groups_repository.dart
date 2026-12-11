@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/phone/phone_numbers.dart';
 import '../../core/network/api_client.dart';
 import '../../models/group_model.dart';
 
@@ -10,10 +11,12 @@ class GroupsApiException implements Exception {
   GroupsApiException(this.message, {this.statusCode, this.code, this.data});
   final String message;
   final int? statusCode;
+
   /// Machine-readable error tag from the server (e.g. `UNSETTLED_BALANCES`).
   /// Lets the UI distinguish a "you must acknowledge" 409 from a regular
   /// 409, without parsing the human-readable message.
   final String? code;
+
   /// Structured payload that accompanies certain errors. For
   /// `UNSETTLED_BALANCES` this carries the pairwise debt breakdown the
   /// "write off and remove" dialog renders.
@@ -38,10 +41,10 @@ class PairwiseDebt {
   final double amount;
 
   factory PairwiseDebt.fromJson(Map<String, dynamic> j) => PairwiseDebt(
-        userId: j['userId']?.toString() ?? '',
-        userName: j['userName']?.toString() ?? 'Unknown',
-        amount: (j['amount'] is num) ? (j['amount'] as num).toDouble() : 0,
-      );
+    userId: j['userId']?.toString() ?? '',
+    userName: j['userName']?.toString() ?? 'Unknown',
+    amount: (j['amount'] is num) ? (j['amount'] as num).toDouble() : 0,
+  );
 }
 
 /// Carries the body of a 409 `UNSETTLED_BALANCES` response in a typed
@@ -65,10 +68,11 @@ class UnsettledBalancesInfo {
         currency: j['currency']?.toString() ?? 'INR',
         pairwise: (j['pairwise'] is List)
             ? (j['pairwise'] as List)
-                .whereType<Map>()
-                .map((e) =>
-                    PairwiseDebt.fromJson(Map<String, dynamic>.from(e)))
-                .toList()
+                  .whereType<Map>()
+                  .map(
+                    (e) => PairwiseDebt.fromJson(Map<String, dynamic>.from(e)),
+                  )
+                  .toList()
             : <PairwiseDebt>[],
       );
 }
@@ -87,11 +91,12 @@ class CreateGroupMember {
   final String? email;
 
   Map<String, dynamic> toJson() => {
-        'userId': userId,
-        'name': name,
-        if (phoneNumber != null) 'phoneNumber': phoneNumber,
-        if (email != null) 'email': email,
-      };
+    'userId': userId,
+    'name': name,
+    if (phoneNumber != null)
+      'phoneNumber': PhoneNumbers.normalize(phoneNumber!),
+    if (email != null) 'email': email,
+  };
 }
 
 class GroupsRepository {
@@ -105,11 +110,7 @@ class GroupsRepository {
   }) async {
     final res = await _client.dio.get(
       '/groups',
-      queryParameters: {
-        'userId': userId,
-        'page': page,
-        'limit': limit,
-      },
+      queryParameters: {'userId': userId, 'page': page, 'limit': limit},
     );
     final data = _ensureSuccessList(res);
     return data
@@ -128,7 +129,8 @@ class GroupsRepository {
     required String name,
     String? description,
     String? coverImageBase64,
-    String currency = 'INR',
+    // Null: the server uses the creator's home currency.
+    String? currency,
     List<CreateGroupMember> members = const [],
   }) async {
     final res = await _client.dio.post(
@@ -138,7 +140,7 @@ class GroupsRepository {
         if (description != null && description.isNotEmpty)
           'description': description,
         if (coverImageBase64 != null) 'coverImageBase64': coverImageBase64,
-        'currency': currency,
+        if (currency != null) 'currency': currency,
         'members': members.map((m) => m.toJson()).toList(),
       },
     );
@@ -152,6 +154,10 @@ class GroupsRepository {
     String? description,
     String? coverImageBase64,
     String? currency,
+    // With [currency]: convert every amount at today's rate. Without it, a
+    // group that has expenses refuses the change (code
+    // CURRENCY_HAS_AMOUNTS, see [GroupsApiException.code]).
+    bool convertAmounts = false,
   }) async {
     final res = await _client.dio.put(
       '/groups/$groupId',
@@ -160,6 +166,7 @@ class GroupsRepository {
         if (description != null) 'description': description,
         if (coverImageBase64 != null) 'coverImageBase64': coverImageBase64,
         if (currency != null) 'currency': currency,
+        if (currency != null && convertAmounts) 'convertAmounts': true,
       },
     );
     final data = _ensureSuccessMap(res);
@@ -185,10 +192,12 @@ class GroupsRepository {
 
   /// Admin only: turn "Simplify group debts" on or off. 403 for members.
   Future<void> setSimplifyDebts(String groupId, {required bool enabled}) async {
-    _ensureSuccess(await _client.dio.put(
-      '/groups/$groupId/simplify',
-      data: {'enabled': enabled},
-    ));
+    _ensureSuccess(
+      await _client.dio.put(
+        '/groups/$groupId/simplify',
+        data: {'enabled': enabled},
+      ),
+    );
   }
 
   /// Admin only: what Add expense starts from in this group —
@@ -199,10 +208,12 @@ class GroupsRepository {
     String groupId,
     Map<String, dynamic>? defaultSplit,
   ) async {
-    _ensureSuccess(await _client.dio.put(
-      '/groups/$groupId/default-split',
-      data: {'defaultSplit': defaultSplit},
-    ));
+    _ensureSuccess(
+      await _client.dio.put(
+        '/groups/$groupId/default-split',
+        data: {'defaultSplit': defaultSplit},
+      ),
+    );
   }
 
   /// The hidden group for non-group expenses with [friendId], created on
@@ -229,7 +240,9 @@ class GroupsRepository {
   /// Returns `(bytes, filename)`. The filename is taken from the
   /// `Content-Disposition` header so the receiver sees the same
   /// `kharchasplit_<groupname>_<date>.xlsx` the backend generated.
-  Future<({List<int> bytes, String filename})> exportGroup(String groupId) async {
+  Future<({List<int> bytes, String filename})> exportGroup(
+    String groupId,
+  ) async {
     final res = await _client.dio.get<List<int>>(
       '/groups/$groupId/export',
       options: Options(
@@ -247,8 +260,11 @@ class GroupsRepository {
         try {
           final decoded = utf8.decode(body);
           final json = jsonDecode(decoded);
-          if (json is Map && json['error'] is String) msg = json['error'] as String;
-        } catch (_) {/* not JSON; keep generic */}
+          if (json is Map && json['error'] is String)
+            msg = json['error'] as String;
+        } catch (_) {
+          /* not JSON; keep generic */
+        }
       }
       throw GroupsApiException(msg, statusCode: res.statusCode);
     }
@@ -312,8 +328,9 @@ class GroupsRepository {
       final res = e.response;
       final body = res?.data;
       if (body is Map) {
-        final msg = (body['error'] ?? body['message'] ?? e.message ?? 'Request failed')
-            .toString();
+        final msg =
+            (body['error'] ?? body['message'] ?? e.message ?? 'Request failed')
+                .toString();
         final code = body['code']?.toString();
         final data = body['data'];
         throw GroupsApiException(
@@ -379,17 +396,13 @@ class GroupsRepository {
     _ensureSuccess(res);
   }
 
-  String _normalizePhone(String input) {
-    final cleaned = input.trim().replaceAll(RegExp(r'\s+'), '');
-    if (cleaned.startsWith('+')) return cleaned;
-    if (RegExp(r'^\d{10}$').hasMatch(cleaned)) return '+91$cleaned';
-    return cleaned;
-  }
+  String _normalizePhone(String input) => PhoneNumbers.normalize(input);
 
   Map<String, dynamic> _ensureSuccess(Response res) {
     final body = res.data;
     if (body is! Map || body['success'] != true) {
-      final msg = (body is Map ? body['error'] : null)?.toString() ??
+      final msg =
+          (body is Map ? body['error'] : null)?.toString() ??
           'Request failed (status ${res.statusCode})';
       throw GroupsApiException(
         msg,

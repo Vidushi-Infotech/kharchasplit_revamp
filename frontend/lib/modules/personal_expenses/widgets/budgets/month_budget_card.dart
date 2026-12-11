@@ -119,16 +119,16 @@ class _Set extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '${CurrencyFormatter.format(budget.spent, currency: '₹')} '
+                '${CurrencyFormatter.format(budget.spent)} '
                 '${AppStrings.budgetOf} '
-                '${CurrencyFormatter.format(budget.amount, currency: '₹')}',
+                '${CurrencyFormatter.format(budget.amount)}',
                 style: caption,
               ),
               if (perDay > 0) ...[
                 const SizedBox(height: 6),
                 Text(
                   AppStrings.budgetSafePerDay(
-                    CurrencyFormatter.format(perDay, currency: '₹'),
+                    CurrencyFormatter.format(perDay),
                     daysLeft,
                   ),
                   style: caption.copyWith(color: AppColors.success),
@@ -176,7 +176,7 @@ class _Unset extends StatelessWidget {
               Text(
                 spent > 0
                     ? AppStrings.budgetSpentThisMonth(
-                        CurrencyFormatter.format(spent, currency: '₹'),
+                        CurrencyFormatter.format(spent),
                       )
                     : AppStrings.budgetSetMonthBody,
                 style: AppTextStyles.caption(

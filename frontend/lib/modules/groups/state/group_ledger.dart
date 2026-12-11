@@ -81,7 +81,12 @@ class ExpenseRowView {
     required this.tone,
     required this.amount,
     required this.payerLine,
+    this.counterparts = const {},
   });
+
+  /// Who this expense is with: userId → what they owe you on it
+  /// (negative = what you owe them).
+  final Map<String, double> counterparts;
 
   /// owed = you lent, owe = you borrowed, settled = involved but even,
   /// notInvolved = neither paid nor in the split.
@@ -120,6 +125,10 @@ ExpenseRowView expenseRowView(ExpenseModel expense, String? myId) {
     tone: BalanceTone.fromAmount(net),
     amount: net.abs(),
     payerLine: payerLine,
+    counterparts: {
+      for (final e in pair.entries)
+        if (e.value.abs() > 0.004) e.key: -e.value,
+    },
   );
 }
 

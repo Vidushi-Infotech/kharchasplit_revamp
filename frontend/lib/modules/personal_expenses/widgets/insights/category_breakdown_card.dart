@@ -195,7 +195,7 @@ class _CategoryRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    CurrencyFormatter.format(spend.amount, currency: '₹'),
+                    CurrencyFormatter.format(spend.amount),
                     style: AppTextStyles.body1(
                       isDark,
                     ).copyWith(fontWeight: FontWeight.w700, fontSize: 14),

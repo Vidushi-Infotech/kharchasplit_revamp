@@ -241,4 +241,24 @@ Total 1,050.00
       expect(receiptAmountsIn('Round Off -0.50').single.isNegative, isTrue);
     });
   });
+
+  test('German receipt: SUMME with European separators (1.238,34)', () {
+    final r = _parse('''
+REWE Markt GmbH
+Milch 1,29 €
+Brot 2,49 €
+Kaffee 1.234,56 €
+SUMME EUR 1.238,34
+Bar 1.240,00
+''');
+    expect(r.total, 1238.34);
+  });
+
+  test('currency written after the amount counts as currency', () {
+    final a = receiptAmountsIn('Total 45,00 kr');
+    expect(a.single.paise, 4500);
+    expect(a.single.hasCurrency, isTrue);
+    expect(receiptAmountsIn('€ 12.50').single.hasCurrency, isTrue);
+    expect(receiptAmountsIn('£7.99').single.hasCurrency, isTrue);
+  });
 }

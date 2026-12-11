@@ -15,7 +15,9 @@ class IOweScreen extends ConsumerWidget {
     final total = ref.watch(totalIOweProvider);
     return BalanceBreakdownView(
       overline: 'YOU OWE',
-      total: total,
+      total: total.amount,
+      currency: total.currency,
+      approx: total.approx,
       amountSign: '-',
       subtitle: groups.isEmpty
           ? 'You have no pending dues'

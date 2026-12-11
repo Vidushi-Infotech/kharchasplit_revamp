@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/models.dart';
 import '../../groups/state/groups_provider.dart';
+import 'dashboard_provider.dart';
 
 // Sources from groupsProvider (the full list, up to 50). The detail screens
 // filter by PAIR-level totals (youAreOwedInGroup / youOweInGroup), NOT by the
@@ -18,29 +19,51 @@ const double _epsilon = 0.005;
 /// Groups where someone in the group owes the user money.
 final owedToMeGroupsProvider = Provider<List<GroupModel>>((ref) {
   final groups = ref.watch(groupsProvider).value ?? const <GroupModel>[];
-  return groups
-      .where((g) => g.youAreOwedInGroup > _epsilon)
-      .toList()
+  return groups.where((g) => g.youAreOwedInGroup > _epsilon).toList()
     ..sort((a, b) => b.youAreOwedInGroup.compareTo(a.youAreOwedInGroup));
 });
 
 /// Groups where the user owes someone money.
 final iOweGroupsProvider = Provider<List<GroupModel>>((ref) {
   final groups = ref.watch(groupsProvider).value ?? const <GroupModel>[];
-  return groups
-      .where((g) => g.youOweInGroup > _epsilon)
-      .toList()
+  return groups.where((g) => g.youOweInGroup > _epsilon).toList()
     ..sort((a, b) => b.youOweInGroup.compareTo(a.youOweInGroup));
 });
 
-/// Total amount owed to the user (sum of pair-level positives across all groups).
-final totalOwedToMeProvider = Provider<double>((ref) {
+/// A total across groups: in the user's home currency, [approx] when
+/// groups in other currencies were converted at today's rate.
+typedef BalanceTotal = ({double amount, String? currency, bool approx});
+
+/// Total amount owed to the user. From the dashboard (converted to the
+/// home currency by the server); the plain sum of the groups until it has
+/// loaded, which is right while every group shares one currency.
+final totalOwedToMeProvider = Provider<BalanceTotal>((ref) {
+  final dash = ref.watch(dashboardProvider).value;
+  if (dash != null) {
+    return (
+      amount: dash.youAreOwed,
+      currency: dash.currency,
+      approx: dash.approx,
+    );
+  }
   final groups = ref.watch(owedToMeGroupsProvider);
-  return groups.fold<double>(0, (sum, g) => sum + g.youAreOwedInGroup);
+  return (
+    amount: groups.fold<double>(0, (sum, g) => sum + g.youAreOwedInGroup),
+    currency: null,
+    approx: false,
+  );
 });
 
-/// Total amount the user owes (sum of pair-level debts across all groups).
-final totalIOweProvider = Provider<double>((ref) {
+/// Total amount the user owes; see [totalOwedToMeProvider].
+final totalIOweProvider = Provider<BalanceTotal>((ref) {
+  final dash = ref.watch(dashboardProvider).value;
+  if (dash != null) {
+    return (amount: dash.youOwe, currency: dash.currency, approx: dash.approx);
+  }
   final groups = ref.watch(iOweGroupsProvider);
-  return groups.fold<double>(0, (sum, g) => sum + g.youOweInGroup);
+  return (
+    amount: groups.fold<double>(0, (sum, g) => sum + g.youOweInGroup),
+    currency: null,
+    approx: false,
+  );
 });

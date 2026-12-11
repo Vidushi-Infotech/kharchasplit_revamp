@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/phone/phone_numbers.dart';
 import '../../../core/services/contacts_access.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/responsive/breakpoints.dart';
@@ -101,15 +102,15 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
   bool _registrationLookupStarted = false;
 
   // Phone-search state — derived from the unified search bar above. When
-  // the user types exactly 10 digits, [_phoneInput] mirrors [_query] and
-  // triggers a debounced backend lookup.
+  // the user types a complete number (their own country's, or "+49…"),
+  // [_phoneInput] holds it in E.164 and a debounced backend lookup runs.
   Timer? _phoneDebounce;
   String _phoneInput = '';
   PhoneLookupResult? _phoneResult;
   String? _phoneError;
   bool _phoneLooking = false;
 
-  /// In-session cache so re-typing the same 10-digit number doesn't hit
+  /// In-session cache so re-typing the same number doesn't hit
   /// the rate-limited endpoint a second time.
   final Map<String, PhoneLookupResult?> _phoneCache = {};
 
@@ -211,23 +212,25 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
   // -- Unified search handler --
 
   /// Single entry point for the unified search bar. Updates [_query] for
-  /// device-contacts filtering AND, when the query is exactly a 10-digit
+  /// device-contacts filtering AND, when the query is a complete phone
   /// number, fires a debounced backend lookup so the user can add
   /// registered users whose number isn't in their phone book.
   void _onQueryChanged(String raw) {
-    final isAllDigits = raw.isNotEmpty && RegExp(r'^\d+$').hasMatch(raw);
-    final digits = isAllDigits ? raw : '';
+    final looksLikePhone = RegExp(r'^\+?[\d ]+$').hasMatch(raw.trim());
+    final digits = looksLikePhone
+        ? PhoneNumbers.e164(raw, PhoneNumbers.home) ?? ''
+        : '';
     setState(() {
       _query = raw;
-      _phoneInput = digits.length == 10 ? digits : '';
+      _phoneInput = digits;
       _phoneError = null;
-      if (digits.length != 10) {
+      if (digits.isEmpty) {
         _phoneResult = null;
         _phoneLooking = false;
       }
     });
     _phoneDebounce?.cancel();
-    if (digits.length != 10) return;
+    if (digits.isEmpty) return;
     if (_phoneCache.containsKey(digits)) {
       setState(() {
         _phoneResult = _phoneCache[digits];
@@ -341,7 +344,7 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
     final alreadyAdded = _selectedIds.contains('phone:$digits');
     final r = _phoneResult;
     if (r == null) {
-      // 10 digits typed but no registered user — offer the invite path.
+      // A full number typed but no registered user — offer the invite path.
       return _phoneResultCardShell(
         isDark: isDark,
         leading: Icon(
@@ -466,7 +469,7 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
     HapticService.instance.tap();
     final synthetic = Contact(
       id: id,
-      displayName: '+91 $digits',
+      displayName: PhoneNumbers.display(digits),
       phones: [Phone(digits)],
     );
     setState(() {
@@ -531,7 +534,7 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
                 controller: _searchController,
                 onChanged: _onQueryChanged,
               ),
-              if (_phoneInput.length == 10 &&
+              if (_phoneInput.isNotEmpty &&
                   (_phoneLooking ||
                       _phoneResult != null ||
                       _phoneError != null)) ...[
@@ -595,6 +598,10 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
                       child: ListView.builder(
                         controller: scrollController,
                         physics: const AlwaysScrollableScrollPhysics(),
+                        // The last contacts scroll up from under the keyboard.
+                        padding: EdgeInsets.only(
+                          bottom: MediaQuery.viewInsetsOf(context).bottom,
+                        ),
                         itemCount: items.length,
                         // RepaintBoundary per row — toggling selection on
                         // one contact only repaints that tile, not the
@@ -631,17 +638,18 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
 
   List<Contact> _filter(List<Contact> contacts) {
     if (_query.isEmpty) return contacts;
-    // Digit-only query → phone partial-match. We strip non-digits from
+    // Number query → phone partial-match. We strip non-digits from
     // each contact's stored numbers so '+91 98765 43210' still matches
-    // '98765'. Below 10 digits the user just narrows the device list;
-    // at 10 digits the backend lookup card (rendered separately) also
-    // surfaces registered users who aren't in the device book at all.
-    if (RegExp(r'^\d+$').hasMatch(_query)) {
+    // '98765'. Once the number is complete the backend lookup card
+    // (rendered separately) also surfaces registered users who aren't in
+    // the device book at all.
+    if (RegExp(r'^\+?[\d ]+$').hasMatch(_query.trim())) {
+      final q = _query.replaceAll(RegExp(r'\D'), '');
       return contacts
           .where(
             (c) => c.phones.any((p) {
               final d = p.number.replaceAll(RegExp(r'\D'), '');
-              return d.isNotEmpty && d.contains(_query);
+              return d.isNotEmpty && d.contains(q);
             }),
           )
           .toList();
@@ -687,7 +695,7 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
   }
 
   /// True when this device contact resolves to the signed-in user themselves.
-  /// `normalizePhone` reduces both sides to the last 10 digits, so the check
+  /// `normalizePhone` reduces both sides to the full international number, so the check
   /// works regardless of whether the contact is stored as `9999912345`,
   /// `+919999912345`, `+91 99999 12345`, etc.
   bool _isSelf(Contact c) {
@@ -902,8 +910,10 @@ class _SearchField extends StatelessWidget {
         controller: controller,
         onChanged: onChanged,
         keyboardType: TextInputType.text,
+        textInputAction: TextInputAction.search,
+        autocorrect: false,
         decoration: InputDecoration(
-          hintText: 'Search by name or 10-digit number',
+          hintText: 'Search by name or phone number',
           prefixIcon: const Icon(Icons.search_rounded),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),

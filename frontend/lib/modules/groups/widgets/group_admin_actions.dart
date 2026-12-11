@@ -18,9 +18,14 @@ import 'edit_group_sheet.dart';
 Future<void> openEditGroupSheet(
   BuildContext context,
   WidgetRef ref,
-  GroupModel group,
-) async {
-  final updated = await EditGroupSheet.show(context, group: group);
+  GroupModel group, {
+  bool canChangeCurrency = false,
+}) async {
+  final updated = await EditGroupSheet.show(
+    context,
+    group: group,
+    canChangeCurrency: canChangeCurrency,
+  );
   if (updated == null || !context.mounted) return;
   ref.invalidate(groupDetailProvider(group.id));
   ScaffoldMessenger.of(context).showSnackBar(

@@ -1,7 +1,14 @@
-import { Pool } from 'pg';
+import { Pool, types } from 'pg';
 import dotenv from 'dotenv';
 
 dotenv.config();
+
+// A DATE column (an expense's day, a bill's due day) is a calendar day, not
+// an instant: send it on as 'YYYY-MM-DD'. By default the driver made it
+// midnight in the server's time zone (India), which apps elsewhere showed
+// as the day before ("2026-11-26T18:30:00Z" for 27 Nov), and which never
+// equalled a 'YYYY-MM-DD' string in code that compares days.
+types.setTypeParser(1082, (value) => value);
 
 // Connection settings shared by the pool and standalone clients
 // (e.g. the cache-invalidation listener in services/cacheBus.js).

@@ -92,7 +92,7 @@ class DailySpendChart extends StatelessWidget {
                   TextStyle(color: label, fontSize: 11),
                   children: [
                     TextSpan(
-                      text: CurrencyFormatter.format(rod.toY, currency: '₹'),
+                      text: CurrencyFormatter.format(rod.toY),
                       style: TextStyle(
                         color: AppColors.textPrimary(isDark),
                         fontWeight: FontWeight.w700,

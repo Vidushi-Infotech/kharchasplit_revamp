@@ -226,7 +226,7 @@ class _TotalCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    CurrencyFormatter.format(total, currency: '₹'),
+                    CurrencyFormatter.format(total),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 28,

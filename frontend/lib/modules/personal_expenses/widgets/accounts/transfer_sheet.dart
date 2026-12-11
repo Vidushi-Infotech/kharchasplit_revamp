@@ -10,6 +10,8 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../models/wallet_source_model.dart';
 import '../../state/wallet_provider.dart';
 import '../account_style.dart';
+import '../../../../core/utils/decimal_comma_formatter.dart';
+import '../../../../core/currency/currency_icon.dart';
 
 /// Move money between two accounts (an ATM withdrawal, paying off a card,
 /// topping up a wallet). Not spending or income: both balances change.
@@ -153,8 +155,9 @@ class _TransferSheetState extends ConsumerState<TransferSheet> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                prefixIcon: Icons.currency_rupee_rounded,
+                prefixIcon: currencyIcon(),
                 inputFormatters: [
+                  const DecimalCommaFormatter(),
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                 ],
                 validator: (v) {

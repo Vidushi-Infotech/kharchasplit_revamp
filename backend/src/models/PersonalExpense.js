@@ -48,7 +48,7 @@ class PersonalExpense {
         expenseData.userId,
         expenseData.description,
         expenseData.amount,
-        expenseData.currency || 'USD',
+        expenseData.currency || 'INR',
         expenseData.category || null,
         expenseData.receiptBase64 || null,
         expenseData.notes || null,

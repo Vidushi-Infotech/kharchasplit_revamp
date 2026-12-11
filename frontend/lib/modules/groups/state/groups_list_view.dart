@@ -34,6 +34,26 @@ class ShowArchivedGroupsNotifier extends Notifier<bool> {
   void toggle() => state = !state;
 }
 
+/// Whether the settled-up groups are listed (under the live ones). Closed
+/// by default, so the Groups tab shows the groups that need something.
+final showSettledGroupsProvider =
+    NotifierProvider<ShowSettledGroupsNotifier, bool>(
+      ShowSettledGroupsNotifier.new,
+    );
+
+class ShowSettledGroupsNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+/// A group to keep open on the Groups tab: money still open in it, or no
+/// expenses yet (just created, about to be used). A settled group, all
+/// paid back, goes in the collapsed "Settled up" section.
+bool isGroupLive(GroupModel g) =>
+    g.myBalance.abs() > _epsilon || g.totalExpenses.abs() < _epsilon;
+
 /// Balances below this are rounding noise, not money.
 const double _epsilon = 0.005;
 
@@ -54,11 +74,13 @@ List<GroupModel> filterGroups(
 /// One person's open balance with you inside one group.
 class GroupPersonBalance {
   const GroupPersonBalance({
+    this.userId = '',
     required this.name,
     required this.net,
     required this.currency,
   });
 
+  final String userId;
   final String name;
 
   /// Positive = they owe you; negative = you owe them.
@@ -89,6 +111,7 @@ Map<String, List<GroupPersonBalance>> groupPersonBalancesFrom(
           .putIfAbsent(g.groupId, () => [])
           .add(
             GroupPersonBalance(
+              userId: f.user.id,
               name: f.user.name,
               net: g.net,
               currency: g.currency,
@@ -128,4 +151,44 @@ List<String> groupBalanceLines(
     lines.add(AppStrings.plusMoreBalances(people.length - 2));
   }
   return lines;
+}
+
+/// Where "Settle up" on a group's row goes.
+sealed class GroupSettleAction {
+  const GroupSettleAction();
+}
+
+/// You owe exactly one person: straight to paying them.
+class SettlePayOne extends GroupSettleAction {
+  const SettlePayOne(this.userId, this.amount);
+  final String userId;
+  final double amount;
+}
+
+/// Several people, only money owed to you, or simplified debts: the
+/// group's Balances page, to pick who.
+class SettleOpenBalances extends GroupSettleAction {
+  const SettleOpenBalances();
+}
+
+/// The row's Settle up button: null when the group has nothing open
+/// (settled, no expenses, archived). [youOwe] = whether it is your move
+/// (the button is the strong one then).
+({GroupSettleAction action, bool youOwe})? groupSettleAction(
+  GroupModel group,
+  List<GroupPersonBalance> people,
+) {
+  if (group.isArchived || group.myBalance.abs() <= _epsilon) return null;
+  final owe = [
+    for (final p in people)
+      if (p.net < -_epsilon) p,
+  ];
+  final youOwe = group.youOweInGroup > _epsilon || owe.isNotEmpty;
+  if (!group.simplifyDebts && owe.length == 1 && owe.single.userId.isNotEmpty) {
+    return (
+      action: SettlePayOne(owe.single.userId, -owe.single.net),
+      youOwe: true,
+    );
+  }
+  return (action: const SettleOpenBalances(), youOwe: youOwe);
 }

@@ -7,6 +7,7 @@ import '../../../core/services/haptic_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../models/user_model.dart';
+import '../../../core/phone/phone_numbers.dart';
 
 /// Top of the Account tab: avatar, name, email (with its verified chip)
 /// and phone, flat on the page, with a pencil that opens Edit profile.
@@ -22,7 +23,8 @@ class AccountHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final name = user?.name ?? 'Guest';
-    final phone = user?.phone ?? '';
+    // "+49 1512 6543210", not the stored "+4915126543210".
+    final phone = PhoneNumbers.display(user?.phone ?? '');
     final email = user?.email ?? '';
     final secondary = AppTextStyles.body2(
       isDark,

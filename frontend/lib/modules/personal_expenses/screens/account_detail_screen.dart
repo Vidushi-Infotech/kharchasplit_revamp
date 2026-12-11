@@ -164,7 +164,7 @@ class AccountDetailScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text(AppStrings.accountDeleteTransfer),
-        content: Text(CurrencyFormatter.format(t.amount, currency: '₹')),
+        content: Text(CurrencyFormatter.format(t.amount)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -307,7 +307,7 @@ class _TransferRow extends StatelessWidget {
             ),
             Text(
               '${incoming ? '+' : '-'}'
-              '${CurrencyFormatter.format(transfer.amount, currency: '₹')}',
+              '${CurrencyFormatter.format(transfer.amount)}',
               style: AppTextStyles.body1(isDark).copyWith(
                 color: color,
                 fontWeight: FontWeight.w700,

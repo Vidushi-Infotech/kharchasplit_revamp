@@ -6,7 +6,8 @@ const TICK_MINUTES = 15;
  * Minimal in-process scheduler for once-a-day / once-a-week jobs, same
  * approach as emailVerifyReminderJob: a timer ticks every TICK_MINUTES and
  * runs the job once per calendar day at `hour` (India time, IST),
- * optionally only on `weekday` (0 = Sunday … 6 = Saturday).
+ * optionally only on `weekday` (0 = Sunday … 6 = Saturday) or only on
+ * `monthDay` (1-28).
  *
  * Only PM2 instance 0 runs timers, otherwise every cluster worker would
  * send the same mails. Jobs must still be idempotent (per-row cooldowns /
@@ -17,10 +18,11 @@ const TICK_MINUTES = 15;
  * @param {string}   o.disableEnv  Env var that disables the job when 'false'.
  * @param {number}   o.hour        Hour of day (0-23) to run.
  * @param {number}   [o.weekday]   Only run on this day of the week.
+ * @param {number}   [o.monthDay]  Only run on this day of the month.
  * @param {Function} o.run         async () => summary
  * @returns {Function} stop()
  */
-export function startDailyJob({ name, disableEnv, hour, weekday, run }) {
+export function startDailyJob({ name, disableEnv, hour, weekday, monthDay, run }) {
   if (process.env[disableEnv] === 'false') {
     logger.info(`[${name}] disabled via ${disableEnv}=false`);
     return () => {};
@@ -39,6 +41,7 @@ export function startDailyJob({ name, disableEnv, hour, weekday, run }) {
     const { date: today, hour: nowHour, weekday: nowDay } = istNow();
     if (nowHour < hour || lastRunDate === today) return;
     if (weekday !== undefined && nowDay !== weekday) return;
+    if (monthDay !== undefined && Number(today.slice(8, 10)) !== monthDay) return;
     lastRunDate = today;
     try {
       await run();
@@ -48,7 +51,7 @@ export function startDailyJob({ name, disableEnv, hour, weekday, run }) {
   };
   const handle = setInterval(tick, TICK_MINUTES * 60_000);
   handle.unref();
-  logger.info({ hour, weekday, tickMinutes: TICK_MINUTES }, `[${name}] scheduler armed`);
+  logger.info({ hour, weekday, monthDay, tickMinutes: TICK_MINUTES }, `[${name}] scheduler armed`);
   return () => clearInterval(handle);
 }
 

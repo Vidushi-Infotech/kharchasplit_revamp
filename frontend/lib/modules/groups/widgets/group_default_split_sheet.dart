@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../models/group_model.dart';
 import 'group_default_split_controller.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
 
 /// Opens the admin-only "Default split" editor for [group] (never for a
 /// direct group — the caller hides the entry).
@@ -213,6 +214,7 @@ class _GroupDefaultSplitSheetState
                                       decimal: true,
                                     ),
                                 inputFormatters: [
+                                  const DecimalCommaFormatter(),
                                   FilteringTextInputFormatter.allow(
                                     RegExp(r'^\d{0,6}(\.\d{0,2})?'),
                                   ),

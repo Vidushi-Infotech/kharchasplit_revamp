@@ -10,6 +10,7 @@ const PREF_COLUMNS = [
   'settlement_reminder',
   'comment_mention',
   'weekly_summary',
+  'monthly_summary',
   'product_updates',
 ];
 
@@ -22,6 +23,7 @@ const DEFAULT_PREFS = {
   settlement_reminder: true,
   comment_mention: true,
   weekly_summary: false,
+  monthly_summary: true,
   product_updates: false,
 };
 
@@ -35,6 +37,7 @@ function rowToPrefs(row) {
     settlementReminder: row.settlement_reminder,
     commentMention: row.comment_mention,
     weeklySummary: row.weekly_summary,
+    monthlySummary: row.monthly_summary,
     productUpdates: row.product_updates,
     updatedAt: row.updated_at,
   };
@@ -50,6 +53,7 @@ function defaultsAsResponse() {
     settlementReminder: true,
     commentMention: true,
     weeklySummary: false,
+    monthlySummary: true,
     productUpdates: false,
     updatedAt: null,
   };
@@ -70,7 +74,7 @@ const getPrefs = async (req, res, next) => {
     const result = await query(
       `SELECT user_id, push_enabled, email_enabled, new_expense, group_invite,
               payment_received, settlement_reminder, comment_mention,
-              weekly_summary, product_updates
+              weekly_summary, monthly_summary, product_updates
          FROM notification_prefs
         WHERE user_id = $1`,
       [id],
@@ -107,6 +111,7 @@ const updatePrefs = async (req, res, next) => {
       settlementReminder: 'settlement_reminder',
       commentMention: 'comment_mention',
       weeklySummary: 'weekly_summary',
+      monthlySummary: 'monthly_summary',
       productUpdates: 'product_updates',
     };
 

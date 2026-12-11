@@ -74,7 +74,7 @@ class BillRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              CurrencyFormatter.format(bill.amount, currency: '₹'),
+              CurrencyFormatter.format(bill.amount),
               style: AppTextStyles.body1(
                 isDark,
               ).copyWith(fontWeight: FontWeight.w700, fontSize: 14),

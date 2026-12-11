@@ -66,3 +66,36 @@ test('paise conversion survives float noise', () => {
   assert.equal(fromPaise(33333), '333.33');
   assert.equal(fromPaise(5), '0.05');
 });
+
+test("Splitwise's rules: same net for everyone, nobody pays more than they owe", () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let round = 0; round < 300; round++) {
+    const n = 2 + Math.floor(rnd() * 10);
+    const input = new Map();
+    let sum = 0;
+    for (let i = 0; i < n - 1; i++) {
+      const p = Math.floor(rnd() * 500_000) - 250_000;
+      input.set(`u${i}`, p);
+      sum += p;
+    }
+    input.set(`u${n - 1}`, -sum);
+    const paid = new Map();
+    const got = new Map();
+    for (const t of simplify(input)) {
+      const p = toPaise(t.amount);
+      paid.set(t.fromUserId, (paid.get(t.fromUserId) ?? 0) + p);
+      got.set(t.toUserId, (got.get(t.toUserId) ?? 0) + p);
+    }
+    for (const [u, net] of input) {
+      // A debtor only pays, exactly what they owe; a creditor only receives.
+      if (net < 0) {
+        assert.equal(paid.get(u) ?? 0, -net, `${u} pays what they owe`);
+        assert.equal(got.get(u) ?? 0, 0, `${u} receives nothing`);
+      } else {
+        assert.equal(got.get(u) ?? 0, net, `${u} receives what they are owed`);
+        assert.equal(paid.get(u) ?? 0, 0, `${u} pays nothing`);
+      }
+    }
+  }
+});

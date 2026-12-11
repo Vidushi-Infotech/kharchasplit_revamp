@@ -11,6 +11,12 @@ import GroupService from '../services/groupService.js';
 import ActivityService from '../services/activityService.js';
 import { NotificationService } from '../services/notificationService.js';
 import WatiService from '../services/watiService.js';
+import { phoneKey, toE164 } from '../utils/phone.js';
+import { toCurrencyCode } from '../utils/currencies.js';
+import { formatMoney } from '../utils/currency.js';
+import { planSentence } from '../utils/simplifyPlanText.js';
+import { convertGroupCurrency, groupHasMoney } from '../services/groupCurrencyService.js';
+import { FxUnavailableError } from '../services/fxService.js';
 import EmailService from '../services/emailService.js';
 import User from '../models/User.js';
 
@@ -206,7 +212,18 @@ const getGroup = async (req, res, next) => {
  */
 const createGroup = async (req, res, next) => {
   try {
-    const { name, description, coverImageBase64, currency, members } = req.body;
+    const { name, description, coverImageBase64, members } = req.body;
+
+    // No currency sent (apps before 3.6): the creator's home currency.
+    let currency;
+    if (req.body.currency !== undefined && req.body.currency !== null) {
+      currency = toCurrencyCode(req.body.currency);
+      if (!currency) {
+        return res.status(400).json({ success: false, code: 'INVALID_CURRENCY', error: 'This currency is not supported' });
+      }
+    } else {
+      currency = (await User.findById(req.user.id))?.preferred_currency || 'INR';
+    }
 
     const group = await Group.create(
       {
@@ -266,21 +283,52 @@ const createGroup = async (req, res, next) => {
 const updateGroup = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { name, description, coverImageBase64, currency } = req.body;
+    const { name, description, coverImageBase64 } = req.body;
+    let currency;
+    if (req.body.currency !== undefined && req.body.currency !== null) {
+      currency = toCurrencyCode(req.body.currency);
+      if (!currency) {
+        return res.status(400).json({ success: false, code: 'INVALID_CURRENCY', error: 'This currency is not supported' });
+      }
+    }
 
     // Like Splitwise, any member can rename the group or change its photo
     // and description. Changing the currency re-labels every amount, so
     // that stays with the admin.
     await GroupService.validateGroupAccess(id, req.user.id);
-    if (currency !== undefined && currency !== null) {
+    let converted;
+    if (currency !== undefined) {
       await GroupService.validateAdminAccess(id, req.user.id);
+      const before = await Group.findById(id);
+      const from = before?.currency || 'INR';
+      if (before && from !== currency) {
+        if (req.body.convertAmounts === true) {
+          // Every amount, at today's rate (services/groupCurrencyService.js).
+          try {
+            converted = await convertGroupCurrency(id, from, currency);
+          } catch (e) {
+            if (e instanceof FxUnavailableError) {
+              return res.status(503).json({ success: false, code: e.code, error: e.message });
+            }
+            throw e;
+          }
+          Group.invalidateGroup(id);
+        } else if (await groupHasMoney(id)) {
+          // Re-labelling would turn ₹500 into €500.
+          return res.status(409).json({
+            success: false,
+            code: 'CURRENCY_HAS_AMOUNTS',
+            error: 'This group already has expenses. Convert them to the new currency, or keep the current one.',
+          });
+        }
+      }
     }
 
     const group = await Group.update(id, {
       name,
       description,
       coverImageBase64,
-      currency,
+      currency: converted ? undefined : currency,
     });
 
     if (!group) {
@@ -294,13 +342,15 @@ const updateGroup = async (req, res, next) => {
     await GroupService.invalidateMemberDashboards(id);
 
     // Log activity
-    const changes = { name, description };
+    const changes = { name, description, ...(currency ? { currency } : {}),
+      ...(converted ? { convertedAt: converted.rate } : {}) };
     await ActivityService.logGroupUpdated(id, req.user.id, group.name, changes);
 
     res.json({
       success: true,
       message: 'Group updated successfully',
       data: group,
+      ...(converted ? { converted } : {}),
     });
   } catch (error) {
     if (error.message === 'User is not an admin of this group'
@@ -515,25 +565,27 @@ const addPendingMember = async (req, res, next) => {
     }
     const inviterName = inviter?.name || 'A friend';
 
-    // Normalize phone number
-    const normalizedPhone = phoneNumber.replace(/\D/g, '');
-    const formattedPhone = normalizedPhone.length === 10 ? `+91${normalizedPhone}` : phoneNumber;
+    // E.164 (older apps send a bare 10-digit Indian number)
+    const formattedPhone = toE164(phoneNumber);
 
     // Check if user is already registered (non-placeholder)
     const existingUser = await User.findByPhone(formattedPhone);
     if (existingUser && !existingUser.is_placeholder) {
       // User is registered, add them directly
       try {
+        // Until they set their own name (signup stopped before the
+        // profile step), the group shows the name the inviter saved them
+        // under; their own name takes over once set (getMembers prefers it).
         const member = await Group.addMember(id, {
           userId: existingUser.id,
-          name: existingUser.name,
+          name: existingUser.name?.trim() || name,
           phoneNumber: existingUser.phone_number,
           email: existingUser.email,
           addedBy: req.user.id,
         });
 
         // Log activity
-        await ActivityService.logMemberAdded(id, req.user.id, group.name, existingUser.name);
+        await ActivityService.logMemberAdded(id, req.user.id, group.name, existingUser.name?.trim() || name);
 
         return res.status(201).json({
           success: true,
@@ -575,9 +627,11 @@ const addPendingMember = async (req, res, next) => {
     // Add placeholder user to group as a member (if not already a member)
     let memberAdded = false;
     try {
+      // This inviter's name for them (a placeholder made by someone else
+      // carries that person's name for them).
       await Group.addMember(id, {
         userId: placeholderUser.id,
-        name: placeholderUser.name,
+        name: name || placeholderUser.name,
         phoneNumber: placeholderUser.phone_number,
         email: placeholderUser.email,
         addedBy: req.user.id,
@@ -731,7 +785,7 @@ const resendPendingInvite = async (req, res, next) => {
     ]);
     const inviterName = inviter?.name || 'A friend';
     const pendingInvite = pendingInvites.find(
-      p => p.phone_number === phoneNumber || p.phone_number === `+91${phoneNumber.replace(/\D/g, '')}`
+      p => phoneKey(p.phone_number) === phoneKey(phoneNumber)
     );
 
     if (!pendingInvite) {
@@ -795,7 +849,7 @@ const removePendingMember = async (req, res, next) => {
     await GroupService.validateGroupAccess(id, req.user.id);
 
     // Format phone number
-    const formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber.replace(/\D/g, '')}`;
+    const formattedPhone = toE164(phoneNumber);
 
     const deleted = await Group.deletePendingInviteByPhone(id, formattedPhone);
 
@@ -1027,6 +1081,45 @@ const updateMemberRole = async (req, res, next) => {
 };
 
 /**
+ * "Lena turned on simplify debts in "Paris". You now pay Max €25.00." to
+ * every member but the one who flipped it, each with their own plan.
+ */
+async function notifySimplifyChanged(groupId, actorId, group, enabled) {
+  const { rows: members } = await query(
+    `SELECT u.id, u.name FROM group_members gm JOIN users u ON u.id = gm.user_id
+      WHERE gm.group_id = $1 AND gm.deleted_at IS NULL`,
+    [groupId],
+  );
+  const short = new Map(members.map((m) => [m.id, shortName(m.name)]));
+  const actorName = members.find((m) => m.id === actorId)?.name || 'An admin';
+  for (const m of members) {
+    if (m.id === actorId) continue;
+    // > 0: m pays that person; < 0: that person pays m.
+    const pair = await GroupService.getUserVisibleDebts(groupId, m.id);
+    const side = (sign) => [...pair]
+      .filter(([, v]) => sign * v > 0.005)
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .map(([uid, v]) => ({
+        name: short.get(uid) || 'a former member',
+        amount: formatMoney(Math.abs(v), group.currency),
+      }));
+    await NotificationService.sendToUser(m.id, 'SIMPLIFY_DEBTS_CHANGED', {
+      actorName,
+      groupName: group.name,
+      enabled: String(enabled),
+      plan: planSentence(side(1), side(-1)),
+      groupId,
+    }, { groupId });
+  }
+}
+
+/** "Max Weber" → "Max W.", as the app writes names. */
+function shortName(name = '') {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0] || name;
+}
+
+/**
  * Turn "Simplify group debts" on or off (admin only).
  * PUT /api/v1/groups/:id/simplify  { enabled: boolean }
  *
@@ -1057,6 +1150,14 @@ const setSimplifyDebts = async (req, res, next) => {
     }
 
     res.json({ success: true, data: { simplifyDebts: enabled } });
+
+    // Tell everyone else who they pay / get paid by now. After the
+    // response: one ledger pass per member shouldn't slow the switch.
+    if (changed) {
+      notifySimplifyChanged(id, req.user.id, group, enabled).catch((e) =>
+        console.error('[GroupController] simplify notify failed:', e),
+      );
+    }
   } catch (error) {
     if (error.message === 'User is not an admin of this group') {
       return res.status(403).json({ success: false, error: error.message });

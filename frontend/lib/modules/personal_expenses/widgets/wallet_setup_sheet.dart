@@ -10,6 +10,8 @@ import '../../../models/wallet_source_model.dart';
 import '../state/personal_expenses_provider.dart';
 import '../state/wallet_provider.dart';
 import 'account_style.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
+import '../../../core/currency/currency_icon.dart';
 
 /// Bottom sheet for managing wallet sources.
 /// - Lists existing sources with edit / delete
@@ -95,7 +97,7 @@ class _WalletSetupSheetState extends ConsumerState<WalletSetupSheet> {
                               const SizedBox(height: 2),
                               Text(
                                 '${wallet.sources.length} ${wallet.sources.length == 1 ? 'source' : 'sources'} · '
-                                'Available ${CurrencyFormatter.format(wallet.totalAvailable, currency: '₹')}',
+                                'Available ${CurrencyFormatter.format(wallet.totalAvailable)}',
                                 style: AppTextStyles.caption(isDark).copyWith(
                                   color: AppColors.textSecondary(isDark),
                                 ),
@@ -293,11 +295,7 @@ class _SourceRow extends ConsumerWidget {
                 color: AppColors.tealDark.withValues(alpha: 0.24),
               ),
             ),
-            child: Icon(
-              source.type.icon,
-              size: 18,
-              color: AppColors.tealDark,
-            ),
+            child: Icon(source.type.icon, size: 18, color: AppColors.tealDark),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -421,6 +419,7 @@ class _SourceRow extends ConsumerWidget {
                       decimal: true,
                     ),
                     inputFormatters: [
+                      const DecimalCommaFormatter(),
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                     ],
                     style: AppTextStyles.body1(
@@ -431,7 +430,7 @@ class _SourceRow extends ConsumerWidget {
                       fillColor: AppColors.cardBg(isDark),
                       isDense: true,
                       prefixIcon: Icon(
-                        Icons.currency_rupee_rounded,
+                        currencyIcon(),
                         size: 18,
                         color: AppColors.textSecondary(isDark),
                       ),
@@ -746,6 +745,8 @@ class _AddSourceFormState extends ConsumerState<_AddSourceForm> {
             const SizedBox(height: 14),
             TextFormField(
               controller: _nameController,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
               decoration: _inputDecoration(
                 isDark,
                 hint: switch (_type) {
@@ -771,6 +772,7 @@ class _AddSourceFormState extends ConsumerState<_AddSourceForm> {
                 decimal: true,
               ),
               inputFormatters: [
+                const DecimalCommaFormatter(),
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
               decoration: _inputDecoration(
@@ -778,7 +780,7 @@ class _AddSourceFormState extends ConsumerState<_AddSourceForm> {
                 hint: isCard
                     ? 'Amount owed now · 0.00'
                     : 'Available balance · 0.00',
-                icon: Icons.currency_rupee_rounded,
+                icon: currencyIcon(),
               ),
               validator: (v) {
                 final n = double.tryParse((v ?? '').trim());

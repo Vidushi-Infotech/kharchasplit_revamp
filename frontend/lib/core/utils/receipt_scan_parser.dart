@@ -39,8 +39,17 @@ const _strongLabels = [
   'balance due', 'net total', 'order total', 'bill total', 'total bill',
   'invoice total', 'invoice amount', 'total paid', 'amount paid',
   'paid amount', 'you paid', 'total value', 'net value',
+  // Europe (accents are dropped before matching: "à payer" → "payer").
+  'gesamtbetrag', 'zu zahlen', 'endbetrag', 'montant total', 'total ttc',
+  'net a payer', 'te betalen', 'totaal bedrag', 'da pagare', 'totale euro',
+  'total a pagar', 'importe total', 'do zaplaty', 'k uhrade', 'att betala',
+  'at betale', 'yhteensa',
 ];
-const _mediumLabels = ['total', 'sale amount', 'sale', 'nett'];
+const _mediumLabels = [
+  'total', 'sale amount', 'sale', 'nett', //
+  'summe', 'gesamt', 'totale', 'totaal', 'suma', 'razem', 'celkem',
+  'totalt', 'osszesen', 'ukupno', 'iznos',
+];
 const _weakLabels = ['amount', 'amt', 'paid'];
 
 /// A labelled line is not the total when what's left of its label says it
@@ -51,7 +60,10 @@ final _notTotal = RegExp(
   r'received|round|rounding|roundoff|service|delivery|packing|packaging|'
   r'platform|convenience|tip|qty|quantity|mrp|rate|price|volume|litre|'
   r'litres|ltr|cashback|points|loyalty|balance|wallet|cash|card|fee|'
-  r'charges|charge|deposit|advance)\b',
+  r'charges|charge|deposit|advance|'
+  // Europe: VAT, subtotal, discount, cash given, change.
+  r'mwst|ust|zwischensumme|rabatt|gegeben|tva|iva|btw|moms|dph|pdv|'
+  r'netto|brutto|sous total|subtotale)\b',
 );
 
 /// Words that can't sit next to a strong label without making it a part
@@ -140,7 +152,10 @@ int? _labelScore(String raw) {
       .toLowerCase()
       .replaceAll(_inclusive, ' ')
       .replaceAll(RegExp(r'[^a-z]+'), ' ')
-      .replaceAll(RegExp(r'\b(rs|inr)\b'), ' ')
+      .replaceAll(
+        RegExp(r'\b(rs|inr|eur|usd|gbp|chf|sek|nok|dkk|pln|czk|huf|ron)\b'),
+        ' ',
+      )
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
   if (label.isEmpty) return null;

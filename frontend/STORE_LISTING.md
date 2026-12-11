@@ -6,8 +6,14 @@ layout fastlane uses, so it can be pasted by hand or uploaded with
 
 | Store | Folder | Languages |
 |---|---|---|
-| Google Play | `android/fastlane/metadata/android/<lang>/` | `en-US`, `hi-IN` |
-| App Store | `ios/fastlane/metadata/<lang>/` | `en-US`, `hi` |
+| Google Play | `android/fastlane/metadata/android/<lang>/` | `en-US`, `hi-IN`, `en-GB`, `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `nl-NL`, `pl-PL`, `pt-PT`, `tr-TR` |
+| App Store | `ios/fastlane/metadata/<lang>/` | `en-US`, `hi`, `en-GB`, `de-DE`, `fr-FR`, `es-ES`, `it`, `nl-NL`, `pl`, `pt-PT`, `tr` |
+
+`en-US` and `hi` are written for India (rupees, UPI). The European
+languages and `en-GB` (used by the UK, Ireland and the rest of Europe when
+their language is missing) are written for everyone else: any currency,
+PayPal / Revolut links, phone numbers from any country. Each one says the
+app itself is in English, so nobody expects a translated app.
 
 ## Where each file goes
 
@@ -20,10 +26,12 @@ layout fastlane uses, so it can be pasted by hand or uploaded with
 | `full_description.txt` | Full description | 4000 |
 | `changelogs/<versionCode>.txt` | Release notes (on the release) | 500 |
 
-Hindi: *Manage translations → Add your own translations → Hindi (hi-IN)*, then
-paste the `hi-IN` files.
+Other languages: *Manage translations → Add your own translations →* pick the
+language (Hindi, English (United Kingdom), German, French, Spanish (Spain),
+Italian, Dutch, Polish, Portuguese (Portugal), Turkish), then paste that
+folder's files.
 
-**App Store Connect → the app → the new version (3.5.0)**
+**App Store Connect → the app → the new version**
 
 | File | Field | Limit | Needs a new version? |
 |---|---|---|---|
@@ -34,8 +42,9 @@ paste the `hi-IN` files.
 | `promotional_text.txt` | Promotional Text | 170 | no, edit any time |
 | `release_notes.txt` | What's New | 4000 | yes |
 
-Hindi: add *Hindi* from the language menu at the top right of the version page,
-then paste the `hi` files.
+Other languages: add each from the language menu at the top right of the version
+page, then paste that folder's files. Name and subtitle are on the *App
+Information* page, per language.
 
 ## Rules (a listing can be rejected for these)
 
@@ -44,6 +53,10 @@ then paste the `hi` files.
 - App Store keywords: commas, no spaces after them, and no word that is already
   in the name or subtitle (it is counted anyway).
 - Only claim what the app does. Update the text when a feature changes.
+- Listing in a language the app isn't in is allowed; say so (every European
+  listing ends with "The app is in English" in its language).
+- PayPal / Revolut are named only in descriptions (what the app links to),
+  never in keywords.
 
 ## After it goes live
 

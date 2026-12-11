@@ -1,0 +1,7 @@
+Teraz w każdej walucie:
+• Twoja waluta jest ustawiana według kraju (38 walut)
+• Rejestracja z numerem telefonu z dowolnego kraju
+• Wybierz walutę każdej grupy; zmień ją później, a wszystkie kwoty zostaną przeliczone
+• Sumy ze wszystkich grup w Twojej walucie
+• Otrzymuj płatności przez link PayPal.me lub Revolut.me
+• Odczytuje też paragony w euro, funtach i innych walutach

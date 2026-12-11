@@ -106,6 +106,8 @@ dependencies:
   # Store rating card (Play in-app review / SKStoreReviewController); the
   # OS decides whether it actually shows. See core/services/review_prompt.dart.
   in_app_review: ^2.0.12
+  phone_numbers_parser: ^9.2.1
+  flutter_timezone: ^5.1.1
 
 
 dev_dependencies:

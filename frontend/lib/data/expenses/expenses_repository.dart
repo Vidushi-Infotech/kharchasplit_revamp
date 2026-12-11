@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/currency_catalog.dart';
 import '../../core/network/api_client.dart';
 import '../../models/expense_model.dart';
 
@@ -80,20 +81,9 @@ List<Map<String, dynamic>> expensePayersJson(Map<String, int> payersPaise) => [
 /// Backend stores currency as a 3-letter code (e.g. INR). The Flutter
 /// state often holds the symbol — normalise back to a code so the DB
 /// constraint passes.
-String normalizeCurrencyCode(String input) {
-  switch (input) {
-    case '₹':
-      return 'INR';
-    case '\$':
-      return 'USD';
-    case '€':
-      return 'EUR';
-    case '£':
-      return 'GBP';
-    default:
-      return input.length == 3 ? input.toUpperCase() : 'INR';
-  }
-}
+String normalizeCurrencyCode(String input) =>
+    CurrencyCatalog.codeFor(input) ??
+    (input.trim().length == 3 ? input.trim().toUpperCase() : 'INR');
 
 class ExpensesRepository {
   ExpensesRepository(this._client);
@@ -346,9 +336,7 @@ class ExpensesRepository {
     final body = _ensureSuccess(res);
     final data = body['data'];
     if (data is! Map<String, dynamic>) {
-      throw ExpensesApiException(
-        'Malformed response: expected object in data',
-      );
+      throw ExpensesApiException('Malformed response: expected object in data');
     }
     return data;
   }

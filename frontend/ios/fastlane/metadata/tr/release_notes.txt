@@ -1,0 +1,7 @@
+Artık her para biriminde:
+• Para birimin ülkene göre ayarlanır (38 para birimi)
+• Her ülkeden telefon numarasıyla kayıt ol
+• Her grubun para birimini seç; sonra değiştirirsen tüm tutarlar çevrilir
+• Tüm grupların toplamı kendi para biriminde
+• PayPal.me veya Revolut.me bağlantınla ödeme al
+• Euro, sterlin ve diğer para birimlerindeki fişler de okunur

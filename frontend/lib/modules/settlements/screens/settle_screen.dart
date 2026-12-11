@@ -20,6 +20,7 @@ import '../state/settle_group_options_provider.dart';
 import '../widgets/record_payment_header.dart';
 import '../widgets/record_payment_options.dart';
 import '../widgets/settle_upi_section.dart';
+import '../widgets/settle_link_section.dart';
 
 /// "Record a payment" (Splitwise style): ✕ title ✓ Save, (you) → (them),
 /// "You paid Asha K.", the big green amount, then Today / group / method /
@@ -243,6 +244,15 @@ class _SettleScreenState extends ConsumerState<SettleScreen> {
                         amountController: _amountController,
                         onConfirmedPaid: () =>
                             _handleSubmit(method: SettlementMethod.upi),
+                      ),
+                    if (group != null && !_submitting)
+                      SettleLinkSection(
+                        recipientUserId: widget.recipientUserId,
+                        recipientName: recipient?.name ?? '',
+                        currency: group.currency,
+                        amountController: _amountController,
+                        onConfirmedPaid: () =>
+                            _handleSubmit(method: SettlementMethod.other),
                       ),
                   ],
                 ),

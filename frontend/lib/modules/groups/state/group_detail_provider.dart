@@ -11,6 +11,7 @@ import '../../../models/settlement_model.dart';
 import '../../../models/user_model.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../outbox/state/outbox_overlay.dart';
+import 'member_contact_names.dart';
 
 class GroupDetail {
   const GroupDetail({
@@ -61,9 +62,13 @@ final groupDetailProvider = FutureProvider.autoDispose
 
       final totalExpense = expenses.fold<double>(0, (s, e) => s + e.amount);
 
+      // Invited people who haven't set a name yet: as saved in contacts.
+      final members = await withContactNames(ref, group.members);
       return GroupDetail(
-        group: group,
-        members: group.members,
+        group: identical(members, group.members)
+            ? group
+            : group.copyWith(members: members),
+        members: members,
         expenses: expenses,
         settlements: settlements,
         totalExpense: totalExpense,

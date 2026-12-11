@@ -1,0 +1,1 @@
+trip,flatmate,roommate,group,holiday,travel,share,owe,debt,tracker,budget,money,rent,iou,euro

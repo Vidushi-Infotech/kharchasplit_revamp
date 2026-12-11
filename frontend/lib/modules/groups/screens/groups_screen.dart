@@ -12,13 +12,17 @@ import '../../../core/responsive/content_width.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/group_model.dart';
 import '../../dashboard/state/dashboard_provider.dart';
+import '../../profile/widgets/currency_prompt_strip.dart';
 import '../../profile/widgets/email_verify_strip.dart';
 import '../state/groups_list_view.dart';
 import '../state/groups_provider.dart';
 import '../widgets/group_row_card.dart';
 import '../widgets/groups_archived_section.dart';
+import '../widgets/groups_balance_hero.dart';
 import '../widgets/groups_list_header.dart';
 import '../widgets/groups_list_states.dart';
+import '../widgets/settled_groups_header.dart';
+import '../../../core/theme/app_text_styles.dart';
 
 /// Groups tab (the home tab), Splitwise-style: title bar, "Overall, you
 /// are owed ₹X" with a filter menu, then one flat row per group. Archived
@@ -110,10 +114,15 @@ class _GroupsList extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final filter = ref.watch(groupsListFilterProvider);
     final archivedOpen = ref.watch(showArchivedGroupsProvider);
+    final settledOpen = ref.watch(showSettledGroupsProvider);
     final people = ref.watch(groupPersonBalancesProvider);
 
     final active = groups.where((g) => !g.isArchived).toList();
     final visible = filterGroups(active, filter);
+    // Live groups stay open; settled-up ones fold into one row (the
+    // balance filters only ever list groups with money open anyway).
+    final live = visible.where(isGroupLive).toList();
+    final settled = visible.where((g) => !isGroupLive(g)).toList();
     final archived = filterGroups(groups.where((g) => g.isArchived), filter);
     void createGroup() => context.push('/home/create-group');
 
@@ -140,7 +149,14 @@ class _GroupsList extends ConsumerWidget {
             child: EmailVerifyStrip(bottomSpacing: 8),
           ),
         ),
-        const SliverToBoxAdapter(child: GroupsOverallHeader()),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: CurrencyPromptStrip(),
+          ),
+        ),
+        const SliverToBoxAdapter(child: GroupsBalanceHero()),
+        const SliverToBoxAdapter(child: SizedBox(height: 4)),
         if (groups.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -157,8 +173,30 @@ class _GroupsList extends ConsumerWidget {
           else if (visible.isEmpty)
             SliverToBoxAdapter(
               child: GroupsEmptyResultsCard(isDark: isDark, query: ''),
+            )
+          else if (live.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              sliver: SliverToBoxAdapter(
+                child: Text(
+                  AppStrings.allGroupsSettled,
+                  style: AppTextStyles.body2(
+                    isDark,
+                  ).copyWith(color: AppColors.textSecondary(isDark)),
+                ),
+              ),
             ),
-          rows(visible),
+          rows(live),
+          if (settled.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: SettledGroupsHeader(
+                count: settled.length,
+                open: settledOpen,
+                onToggle: ref.read(showSettledGroupsProvider.notifier).toggle,
+              ),
+            ),
+            if (settledOpen) rows(settled),
+          ],
           if (archivedOpen && archived.isNotEmpty) ...[
             SliverToBoxAdapter(
               child: MonthSectionHeader(

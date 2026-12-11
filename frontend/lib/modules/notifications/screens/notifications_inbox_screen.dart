@@ -352,6 +352,8 @@ class _NotificationCard extends StatelessWidget {
         return Icons.group_add_rounded;
       case 'MEMBER_ADDED':
         return Icons.person_add_rounded;
+      case 'SIMPLIFY_DEBTS_CHANGED':
+        return Icons.auto_fix_high_rounded;
       case 'MEMBER_REMOVED':
       case 'MEMBER_LEFT':
       case 'REMOVED_FROM_GROUP':

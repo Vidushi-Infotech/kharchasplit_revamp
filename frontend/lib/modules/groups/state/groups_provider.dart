@@ -47,7 +47,7 @@ class GroupsNotifier extends AsyncNotifier<List<GroupModel>> {
     required String name,
     String? description,
     String? coverImageBase64,
-    String currency = 'INR',
+    String? currency,
     List<CreateGroupMember> members = const [],
   }) async {
     final repo = ref.read(groupsRepositoryProvider);
@@ -73,6 +73,7 @@ class GroupsNotifier extends AsyncNotifier<List<GroupModel>> {
     String? description,
     String? coverImageBase64,
     String? currency,
+    bool convertAmounts = false,
   }) async {
     final repo = ref.read(groupsRepositoryProvider);
     final updated = await repo.update(
@@ -81,6 +82,7 @@ class GroupsNotifier extends AsyncNotifier<List<GroupModel>> {
       description: description,
       coverImageBase64: coverImageBase64,
       currency: currency,
+      convertAmounts: convertAmounts,
     );
     await refresh();
     return updated;

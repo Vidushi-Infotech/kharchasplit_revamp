@@ -1,15 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
+import '../../../components/inputs/phone_number_field.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/phone/phone_numbers.dart';
 import '../../../core/responsive/breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../auth/state/auth_provider.dart';
-import '../../groups/state/registered_users_provider.dart';
 import '../../groups/widgets/contacts_picker_sheet.dart';
 import '../state/add_friend_provider.dart';
 import 'add_friend_result.dart';
@@ -43,6 +44,7 @@ class AddFriendSheet extends ConsumerStatefulWidget {
 class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
   final _phoneController = TextEditingController();
   final _phoneFocus = FocusNode();
+  IsoCode _country = PhoneNumbers.home;
 
   // Local UI hint only — shown when several contacts were picked.
   String? _pickHint;
@@ -66,7 +68,7 @@ class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
     setState(() => _pickHint = null);
     ref
         .read(addFriendControllerProvider.notifier)
-        .lookup(_phoneController.text);
+        .lookup(_phoneController.text, _country);
   }
 
   Future<void> _pickContact() async {
@@ -84,7 +86,11 @@ class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
     }
     final phones = picked.first.phones;
     if (phones.isEmpty) return;
-    _phoneController.text = normalizePhone(phones.first.number);
+    // A contact is in the user's own country unless saved with a code.
+    final p = PhoneNumbers.parse(phones.first.number, PhoneNumbers.home);
+    if (p == null) return;
+    setState(() => _country = p.isoCode);
+    _phoneController.text = p.nsn;
     _find();
   }
 
@@ -122,17 +128,27 @@ class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
             Row(
               children: [
                 Expanded(
-                  child: _PhoneInput(
-                    controller: _phoneController,
-                    focusNode: _phoneFocus,
-                    isDark: isDark,
-                    enabled: !state.busy,
-                    onChanged: (_) {
-                      if (state.status != AddFriendStatus.idle) {
+                  child: AbsorbPointer(
+                    absorbing: state.busy,
+                    child: PhoneNumberField(
+                      controller: _phoneController,
+                      focusNode: _phoneFocus,
+                      country: _country,
+                      onCountryChanged: (c) {
+                        setState(() => _country = c);
                         ref.read(addFriendControllerProvider.notifier).reset();
-                      }
-                    },
-                    onSubmitted: (_) => _find(),
+                      },
+                      isDark: isDark,
+                      textInputAction: TextInputAction.search,
+                      onChanged: (_) {
+                        if (state.status != AddFriendStatus.idle) {
+                          ref
+                              .read(addFriendControllerProvider.notifier)
+                              .reset();
+                        }
+                      },
+                      onSubmitted: (_) => _find(),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -180,83 +196,6 @@ class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
             AddFriendResult(state: state, onAdd: _add),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// "+91 | 98765 43210" — same look as the login phone field.
-class _PhoneInput extends StatelessWidget {
-  const _PhoneInput({
-    required this.controller,
-    required this.focusNode,
-    required this.isDark,
-    required this.enabled,
-    required this.onChanged,
-    required this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool isDark;
-  final bool enabled;
-  final ValueChanged<String> onChanged;
-  final ValueChanged<String> onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    final textStyle = AppTextStyles.body1(
-      isDark,
-    ).copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.4);
-    return Container(
-      height: 54,
-      decoration: BoxDecoration(
-        color: AppColors.cardBg(isDark),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.divider(isDark)),
-      ),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Text(
-              '+91',
-              style: textStyle.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          Container(width: 1, height: 24, color: AppColors.divider(isDark)),
-          Expanded(
-            child: Semantics(
-              label: 'Mobile number',
-              textField: true,
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                enabled: enabled,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.search,
-                maxLength: 10,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
-                ],
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-                style: textStyle,
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  counterText: '',
-                  contentPadding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-                  hintText: '98765 43210',
-                  hintStyle: textStyle.copyWith(
-                    color: AppColors.textSecondary(isDark),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

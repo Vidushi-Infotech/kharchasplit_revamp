@@ -1,8 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../../data/users/users_repository.dart';
-import '../../groups/state/registered_users_provider.dart';
+import '../../../core/phone/phone_numbers.dart';
 import 'friend_detail_provider.dart';
 import 'friends_provider.dart';
 
@@ -32,7 +33,7 @@ class AddFriendState {
 
   final AddFriendStatus status;
 
-  /// The 10-digit number last looked up.
+  /// The number last looked up, in E.164.
   final String digits;
 
   /// The registered user for [digits] (found / self / adding).
@@ -59,16 +60,17 @@ class AddFriendController extends Notifier<AddFriendState> {
   /// Back to the input state (e.g. the number was edited).
   void reset() => state = const AddFriendState();
 
-  /// Looks up [raw] (any format; reduced to the last 10 digits). The lookup
+  /// Looks up [raw] as typed in [country] (a pasted "+49…" keeps its own
+  /// country). The lookup
   /// is rate-limited server-side (30/hour), so the UI only calls this on an
   /// explicit Find / contact pick, never per keystroke.
-  Future<void> lookup(String raw) async {
-    final digits = normalizePhone(raw);
-    if (digits.length != 10) {
+  Future<void> lookup(String raw, IsoCode country) async {
+    final digits = PhoneNumbers.e164(raw, country) ?? raw.trim();
+    if (!PhoneNumbers.isValid(raw, country)) {
       state = AddFriendState(
         status: AddFriendStatus.error,
         digits: digits,
-        error: AppStrings.enterTenDigitNumber,
+        error: AppStrings.enterValidNumber,
       );
       return;
     }

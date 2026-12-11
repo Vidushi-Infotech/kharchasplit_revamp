@@ -82,6 +82,7 @@ class NotificationRouter {
       case 'GROUP_ARCHIVED':
       case 'GROUP_COMPLETED':
       case 'MEMBER_ADDED':
+      case 'SIMPLIFY_DEBTS_CHANGED':
       case 'MEMBER_LEFT':
       case 'MEMBER_REMOVED':
       case 'PAYMENT_NOT_RECEIVED':

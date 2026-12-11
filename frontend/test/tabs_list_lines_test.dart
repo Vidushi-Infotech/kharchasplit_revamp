@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kharchasplit/data/friends/friends_repository.dart';
@@ -62,8 +63,9 @@ void main() {
 
     test('no lines for simplified or settled groups', () {
       expect(
-          groupBalanceLines(_group('g1', 160, simplify: true), byGroup['g1']!),
-          isEmpty);
+        groupBalanceLines(_group('g1', 160, simplify: true), byGroup['g1']!),
+        isEmpty,
+      );
       expect(groupBalanceLines(_group('g3', 0), const []), isEmpty);
     });
 
@@ -108,22 +110,31 @@ void main() {
       _in('g2', 30),
       _in('g3', 4),
     ]);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ListView(
-          children: [
-            GroupRowCard(
-              group: _group('A group with an extremely long name indeed', 99999),
-              people: groupPersonBalancesFrom([f])['g1']!,
-              onTap: () {},
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                GroupRowCard(
+                  group: _group(
+                    'A group with an extremely long name indeed',
+                    99999,
+                  ),
+                  people: groupPersonBalancesFrom([f])['g1']!,
+                  onTap: () {},
+                ),
+                FriendListTile(friend: f, onTap: () {}),
+              ],
             ),
-            FriendListTile(friend: f, onTap: () {}),
-          ],
+          ),
         ),
       ),
-    ));
+    );
     expect(tester.takeException(), isNull);
     expect(find.text('you are owed'), findsOneWidget);
     expect(find.text('Plus 1 more group'), findsOneWidget);
+    // The group card: one line per person, with its own action.
+    expect(find.text('Pay'), findsOneWidget);
   });
 }

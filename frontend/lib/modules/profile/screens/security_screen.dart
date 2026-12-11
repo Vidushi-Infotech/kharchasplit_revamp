@@ -395,6 +395,8 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
                 controller: _controller,
                 autofocus: true,
                 textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                enableSuggestions: false,
                 style: AppTextStyles.body1(isDark).copyWith(
                   fontWeight: FontWeight.w700,
                   letterSpacing: 2,

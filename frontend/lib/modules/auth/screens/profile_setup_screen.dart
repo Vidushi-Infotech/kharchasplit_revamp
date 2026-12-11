@@ -7,7 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/avatar_picker.dart';
+import '../../profile/state/currency_setup_provider.dart';
+import '../../profile/widgets/setup_currency_field.dart';
 import '../state/auth_provider.dart';
+import '../../../components/system/keyboard_behavior.dart';
 
 /// First-time profile setup screen. Shown after a new user verifies their
 /// OTP (or for any existing user whose `name` is still blank). Name +
@@ -31,6 +34,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   bool _saving = false;
   String? _nameError;
   String? _emailError;
+
+  /// The currency the user picked; null = the detected one.
+  String? _currency;
 
   @override
   void initState() {
@@ -89,22 +95,33 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     final e = _emailController.text.trim();
     var hasErr = false;
     if (n.length < 2) {
-      setState(() => _nameError =
-          n.isEmpty ? 'Name is required' : 'Name is too short');
+      setState(
+        () => _nameError = n.isEmpty ? 'Name is required' : 'Name is too short',
+      );
       hasErr = true;
     }
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) {
-      setState(() => _emailError =
-          e.isEmpty ? 'Email is required' : 'Enter a valid email');
+      setState(
+        () => _emailError = e.isEmpty
+            ? 'Email is required'
+            : 'Enter a valid email',
+      );
       hasErr = true;
     }
     if (hasErr) return;
 
     setState(() => _saving = true);
-    final ok = await ref.read(authProvider.notifier).updateProfile(
+    final currency = await ref.read(currencySetupProvider).forSignUp(_currency);
+    final ok = await ref
+        .read(authProvider.notifier)
+        .updateProfile(
           name: n,
           email: e,
           profileImageBase64: _avatarBase64,
+          preferredCurrency: currency.currency,
+          currencySource: currency.source,
+          countryCode: currency.country,
+          timezone: currency.timezone,
         );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -151,8 +168,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                 height: 320,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.tealDark
-                      .withValues(alpha: isDark ? 0.08 : 0.06),
+                  color: AppColors.tealDark.withValues(
+                    alpha: isDark ? 0.08 : 0.06,
+                  ),
                 ),
               ),
             ),
@@ -166,8 +184,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                 height: 220,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.warning
-                      .withValues(alpha: isDark ? 0.05 : 0.04),
+                  color: AppColors.warning.withValues(
+                    alpha: isDark ? 0.05 : 0.04,
+                  ),
                 ),
               ),
             ),
@@ -181,8 +200,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                      24, 24, 24, 24 + bottomInset),
+                  padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + bottomInset),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -197,9 +215,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                         onRemoveAvatar: _avatarBytes == null
                             ? null
                             : () => setState(() {
-                                  _avatarBytes = null;
-                                  _avatarBase64 = null;
-                                }),
+                                _avatarBytes = null;
+                                _avatarBase64 = null;
+                              }),
                       ),
                       const SizedBox(height: 28),
                       _SectionLabel(isDark: isDark, text: 'FULL NAME'),
@@ -235,6 +253,14 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       ),
                       if (_emailError != null)
                         _FieldError(text: _emailError!, isDark: isDark),
+                      const SizedBox(height: 16),
+                      _SectionLabel(isDark: isDark, text: 'CURRENCY'),
+                      const SizedBox(height: 8),
+                      SetupCurrencyField(
+                        picked: _currency,
+                        onPicked: (c) => setState(() => _currency = c),
+                        isDark: isDark,
+                      ),
                       const SizedBox(height: 28),
                       _ContinueButton(
                         isDark: isDark,
@@ -246,9 +272,9 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       Center(
                         child: Text(
                           'You can change these later from your profile.',
-                          style: AppTextStyles.caption(isDark).copyWith(
-                            color: AppColors.textSecondary(isDark),
-                          ),
+                          style: AppTextStyles.caption(
+                            isDark,
+                          ).copyWith(color: AppColors.textSecondary(isDark)),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -281,9 +307,7 @@ class _StepBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.tealDark.withValues(alpha: isDark ? 0.18 : 0.10),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: AppColors.tealDark.withValues(alpha: 0.30),
-          ),
+          border: Border.all(color: AppColors.tealDark.withValues(alpha: 0.30)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -420,8 +444,9 @@ class _AvatarPicker extends StatelessWidget {
               height: 132,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.tealDark
-                    .withValues(alpha: isDark ? 0.10 : 0.06),
+                color: AppColors.tealDark.withValues(
+                  alpha: isDark ? 0.10 : 0.06,
+                ),
               ),
             ),
             // Avatar tile
@@ -445,8 +470,9 @@ class _AvatarPicker extends StatelessWidget {
                     : null,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.tealDark
-                        .withValues(alpha: isDark ? 0.16 : 0.08),
+                    color: AppColors.tealDark.withValues(
+                      alpha: isDark ? 0.16 : 0.08,
+                    ),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                     spreadRadius: -6,
@@ -507,8 +533,9 @@ class _AvatarPicker extends StatelessWidget {
                         height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.white),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
                         ),
                       )
                     : Icon(
@@ -531,8 +558,7 @@ class _AvatarPicker extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.cardBg(isDark),
                     borderRadius: BorderRadius.circular(10),
-                    border:
-                        Border.all(color: AppColors.divider(isDark)),
+                    border: Border.all(color: AppColors.divider(isDark)),
                   ),
                   child: Text(
                     'OPTIONAL',
@@ -670,22 +696,20 @@ class _StyledFieldState extends State<_StyledField> {
               focusNode: widget.focusNode,
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
-              textCapitalization:
-                  widget.capitalize ?? TextCapitalization.none,
+              textCapitalization: widget.capitalize ?? TextCapitalization.none,
               onSubmitted: widget.onSubmitted,
-              style: AppTextStyles.body1(isDark).copyWith(
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-              ),
+              autocorrect: false,
+              autofillHints: autofillHintsFor(widget.keyboardType),
+              style: AppTextStyles.body1(
+                isDark,
+              ).copyWith(fontWeight: FontWeight.w600, fontSize: 15),
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
-                contentPadding:
-                    const EdgeInsets.fromLTRB(0, 16, 14, 16),
+                contentPadding: const EdgeInsets.fromLTRB(0, 16, 14, 16),
                 hintText: widget.hint,
                 hintStyle: AppTextStyles.body1(isDark).copyWith(
-                  color: AppColors.textSecondary(isDark)
-                      .withValues(alpha: 0.7),
+                  color: AppColors.textSecondary(isDark).withValues(alpha: 0.7),
                   fontWeight: FontWeight.w500,
                   fontSize: 15,
                 ),
@@ -709,19 +733,14 @@ class _FieldError extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
       child: Row(
         children: [
-          Icon(
-            Icons.error_outline_rounded,
-            size: 14,
-            color: AppColors.warning,
-          ),
+          Icon(Icons.error_outline_rounded, size: 14, color: AppColors.warning),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               text,
-              style: AppTextStyles.caption(isDark).copyWith(
-                color: AppColors.warning,
-                fontWeight: FontWeight.w600,
-              ),
+              style: AppTextStyles.caption(
+                isDark,
+              ).copyWith(color: AppColors.warning, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -774,8 +793,9 @@ class _ContinueButton extends StatelessWidget {
               boxShadow: enabled
                   ? [
                       BoxShadow(
-                        color: AppColors.tealDark
-                            .withValues(alpha: isDark ? 0.30 : 0.22),
+                        color: AppColors.tealDark.withValues(
+                          alpha: isDark ? 0.30 : 0.22,
+                        ),
                         blurRadius: 18,
                         offset: const Offset(0, 8),
                         spreadRadius: -4,
@@ -790,8 +810,7 @@ class _ContinueButton extends StatelessWidget {
                     height: 22,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.3,
-                      valueColor:
-                          AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                     ),
                   )
                 : Row(

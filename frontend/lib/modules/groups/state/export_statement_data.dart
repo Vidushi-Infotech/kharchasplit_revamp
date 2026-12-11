@@ -4,6 +4,7 @@ import '../../../models/group_model.dart';
 import '../../../models/settlement_model.dart';
 import 'group_detail_provider.dart';
 import 'group_totals_calculator.dart';
+import '../../../core/utils/currency_catalog.dart';
 
 /// Everything the PDF group statement prints, as plain data. Built on the
 /// UI isolate (cheap), rendered to PDF in a background isolate, and
@@ -89,13 +90,8 @@ class StatementDebt {
 
 const _settledEpsilon = 0.01;
 
-String statementCurrencyCode(String currency) => switch (currency) {
-  '₹' => 'INR',
-  '\$' => 'USD',
-  '€' => 'EUR',
-  '£' => 'GBP',
-  _ => currency.toUpperCase(),
-};
+String statementCurrencyCode(String currency) =>
+    CurrencyCatalog.codeFor(currency) ?? currency.toUpperCase();
 
 GroupStatement buildGroupStatement({
   required GroupDetail detail,

@@ -2,18 +2,26 @@
  * Shared currency helpers for push bodies and emails. Previously each
  * notification helper carried its own copy of the symbol map.
  */
-const CURRENCY_SYMBOLS = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
+import { currencyInfo } from './currencies.js';
 
-/** '₹' for 'INR'; unknown codes fall back to the code itself. */
+/** '₹' for 'INR', 'S$' for 'SGD'; unknown codes fall back to the code. */
 export function currencySymbol(code) {
   if (!code) return '₹';
-  return CURRENCY_SYMBOLS[code] || code;
+  return currencyInfo(code)?.symbol || code;
 }
 
-/** '₹500.00' — amount may arrive as a NUMERIC string from Postgres. */
+/**
+ * '₹1,23,456.00', '€1,234.50', '¥1,234', 'AED 500.00'. Amount may arrive
+ * as a NUMERIC string from Postgres. Rupees use Indian grouping.
+ */
 export function formatMoney(amount, code) {
+  const info = currencyInfo(code || 'INR');
   const sym = currencySymbol(code);
-  const num = (Number(amount) || 0).toFixed(2);
-  // Multi-letter fallbacks read better with a space ("AED 500.00").
-  return sym.length > 1 ? `${sym} ${num}` : `${sym}${num}`;
+  const decimals = info?.decimals ?? 2;
+  const num = new Intl.NumberFormat(sym === '₹' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Number(amount) || 0);
+  // Letter symbols read better with a space ("AED 500.00", "CHF 12.00").
+  return /^[A-Za-z]{2,}$/.test(sym) ? `${sym} ${num}` : `${sym}${num}`;
 }

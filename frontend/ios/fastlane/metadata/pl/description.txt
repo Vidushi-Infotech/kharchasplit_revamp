@@ -1,0 +1,36 @@
+KharchaSplit to prosty sposób na dzielenie wydatków ze znajomymi i kontrolę nad własnymi pieniędzmi. Wyjazdy, wspólne mieszkanie, kolacje, wakacje: dodaj, co zostało zapłacone, a aplikacja policzy, kto ile komu jest winien.
+
+DZIEL WYDATKI ZE ZNAJOMYMI
+• Po równo, według dokładnych kwot, procentów lub udziałów
+• Płaciło kilka osób? Dodaj każdego płacącego
+• Zeskanuj paragon, a suma wpisze się sama
+• Czynsz, rachunki i subskrypcje powtarzają się automatycznie
+• Upraszczanie długów: mniej przelewów, by rozliczyć całą grupę
+
+KAŻDA WALUTA
+• Twoja waluta jest ustawiana według kraju: złoty, euro, funt, frank, korona i łącznie 38 walut
+• Każda grupa ma własną walutę; wydatek w innej walucie jest przeliczany po kursie z danego dnia
+• Zmieniasz walutę grupy? Wszystkie kwoty zostaną przeliczone za Ciebie
+• Sumy ze wszystkich grup w Twojej walucie
+
+ROZLICZENIA
+• Dodaj swój link PayPal.me lub Revolut.me, a znajomi zapłacą Ci jednym dotknięciem
+• Zapisuj płatności gotówką lub przelewem; salda od razu aktualizują się u wszystkich
+• Rozlicz wszystko z jedną osobą naraz
+
+ZAPROŚ KAŻDEGO
+Dodawaj znajomych z kontaktów, z numerami z dowolnego kraju. Nie mają jeszcze KharchaSplit? Zaproś ich przez WhatsApp; ich część już na nich czeka.
+
+TRYB OSOBISTY
+Zapisuj własne wydatki i przychody, ustalaj miesięczne budżety, zarządzaj gotówką, kontami i kartami oraz dostawaj przypomnienie przed terminem rachunku.
+
+PONADTO
+• Czytelne salda: zielone to pieniądze dla Ciebie, czerwone to Twoje długi
+• Powiadomienia, gdy znajomi dodają wydatki lub Ci płacą
+• Raporty i eksport CSV
+• Tryb ciemny
+• Telefon, tablet i przeglądarka, zsynchronizowane na wszystkich urządzeniach
+
+Aplikacja jest w języku angielskim.
+
+Pytania lub pomysły? Napisz na support@kharchasplit.com

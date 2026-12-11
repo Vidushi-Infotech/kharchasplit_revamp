@@ -1,7 +1,6 @@
-/// Normalize an arbitrary phone string into the last 10 digits.
-/// Used to match device-contact numbers against backend records regardless
-/// of formatting (spaces, +91, parens, dashes).
-String normalizePhone(String raw) {
-  final digits = raw.replaceAll(RegExp(r'\D'), '');
-  return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
-}
+import '../../../core/phone/phone_numbers.dart';
+
+/// The key two phone numbers are matched by: the full international
+/// number as digits, whatever the formatting (spaces, +91, parens,
+/// dashes, a local "0151…" in the user's own country).
+String normalizePhone(String raw) => PhoneNumbers.matchKey(raw);

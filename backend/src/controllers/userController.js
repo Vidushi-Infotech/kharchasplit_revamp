@@ -7,6 +7,11 @@ import { cache } from '../services/cacheService.js';
 import EmailService from '../services/emailService.js';
 import { generateOTP, getOTPExpiry } from '../utils/otp.js';
 import { normalizeUpiId } from '../utils/upi.js';
+import { normalizePaymentLink } from '../utils/paymentLink.js';
+import { phoneKey } from '../utils/phone.js';
+import { toCurrencyCode } from '../utils/currencies.js';
+import { homeTotals } from '../services/homeTotals.js';
+import { getUserReport } from '../services/reportsService.js';
 
 /** Ids of the live groups the user is currently a member of. */
 const activeGroupIds = async (userId) => (await query(
@@ -15,27 +20,6 @@ const activeGroupIds = async (userId) => (await query(
     WHERE gm.user_id = $1 AND gm.deleted_at IS NULL AND g.deleted_at IS NULL`,
   [userId],
 )).rows.map((r) => r.id);
-
-/**
- * Pair-level totals from userPairNets rows, as the dashboard and reports
- * show them. Pair-level, not per-group net: if Akash owes me 2200 in the
- * same group where I owe R Ansari 1633, I am owed 2200 AND owe 1633 (the
- * per-group net of +566 would hide the debt). total = owed - owe.
- */
-const pairTotals = (rows) => {
-  let owed = 0;
-  let owe = 0;
-  for (const r of rows) {
-    const p = toPaise(r.net);
-    if (p > 0) owed += p;
-    else owe -= p;
-  }
-  return {
-    you_are_owed: fromPaise(owed),
-    you_owe: fromPaise(owe),
-    total: fromPaise(owed - owe),
-  };
-};
 
 /**
  * Get user by ID
@@ -65,7 +49,13 @@ const getUser = async (req, res, next) => {
         preferredCurrency: user.preferred_currency,
         emailVerifiedAt: user.email_verified_at || null,
         // Only to the user themself; payers get it via /payment-info.
-        ...(user.id === req.user.id ? { upiId: user.upi_id || null } : {}),
+        ...(user.id === req.user.id ? {
+          upiId: user.upi_id || null,
+          paymentLink: user.payment_link || null,
+          countryCode: user.country_code || null,
+          currencySource: user.currency_source || 'default',
+          timezone: user.timezone || null,
+        } : {}),
         createdAt: user.created_at,
         updatedAt: user.updated_at,
       },
@@ -76,18 +66,72 @@ const getUser = async (req, res, next) => {
 };
 
 /**
+ * The currency fields of a profile update, checked: preferredCurrency (an
+ * ISO code, or a symbol from older apps), countryCode ('DE'), currencySource
+ * ('auto' = set from the country, 'manual' = picked; a currency sent
+ * without it was picked) and timezone ('Europe/Berlin'). Absent fields are
+ * left out. @throws Error with the message to show.
+ */
+export function parseCurrencyFields(body) {
+  const out = {};
+  if (body.preferredCurrency !== undefined && body.preferredCurrency !== null) {
+    const code = toCurrencyCode(body.preferredCurrency);
+    if (!code) throw new Error('This currency is not supported');
+    out.preferredCurrency = code;
+    out.currencySource = 'manual';
+  }
+  if (body.currencySource !== undefined && body.currencySource !== null) {
+    if (!['auto', 'manual'].includes(body.currencySource)) {
+      throw new Error("currencySource must be 'auto' or 'manual'");
+    }
+    if (out.preferredCurrency) out.currencySource = body.currencySource;
+  }
+  if (body.countryCode !== undefined && body.countryCode !== null) {
+    const cc = String(body.countryCode).trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc)) throw new Error('countryCode must be 2 letters, like DE');
+    out.countryCode = cc;
+  }
+  if (body.timezone !== undefined && body.timezone !== null) {
+    const tz = String(body.timezone).trim();
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+    } catch {
+      throw new Error('Unknown time zone');
+    }
+    out.timezone = tz;
+  }
+  return out;
+}
+
+/**
  * Update user profile
  * PUT /api/v1/users/:id
  */
 const updateUser = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { name, email, profileImageBase64, preferredCurrency } = req.body;
+    const { name, email, profileImageBase64 } = req.body;
+
+    let currency;
+    try {
+      currency = parseCurrencyFields(req.body);
+    } catch (e) {
+      return res.status(400).json({ success: false, code: 'INVALID_CURRENCY', error: e.message });
+    }
 
     let upiId;
     if (req.body.upiId !== undefined) {
       try {
         upiId = normalizeUpiId(req.body.upiId);
+      } catch (e) {
+        return res.status(400).json({ success: false, error: e.message });
+      }
+    }
+
+    let paymentLink;
+    if (req.body.paymentLink !== undefined) {
+      try {
+        paymentLink = normalizePaymentLink(req.body.paymentLink);
       } catch (e) {
         return res.status(400).json({ success: false, error: e.message });
       }
@@ -133,8 +177,9 @@ const updateUser = async (req, res, next) => {
       name,
       email,
       profileImageBase64,
-      preferredCurrency,
+      ...currency,
       upiId,
+      paymentLink,
     });
 
     if (!user) {
@@ -143,6 +188,9 @@ const updateUser = async (req, res, next) => {
         error: 'User not found',
       });
     }
+
+    // Totals are shown in the home currency.
+    if (currency.preferredCurrency) cache.invalidate(`user:${id}:dashboard`);
 
     // Invalidate group member caches so updated name/avatar propagates
     // to all groups the user belongs to.
@@ -171,8 +219,12 @@ const updateUser = async (req, res, next) => {
         email: user.email,
         profileImageBase64: user.profile_image_base64,
         preferredCurrency: user.preferred_currency,
+        countryCode: user.country_code || null,
+        currencySource: user.currency_source || 'default',
+        timezone: user.timezone || null,
         emailVerifiedAt: user.email_verified_at || null,
         upiId: user.upi_id || null,
+        paymentLink: user.payment_link || null,
         updatedAt: user.updated_at,
       },
     });
@@ -356,8 +408,8 @@ const checkRegisteredUsers = async (req, res, next) => {
     }));
 
     // Find unregistered numbers
-    const registeredPhoneSet = new Set(users.map(u => u.phone_number));
-    const unregistered = phoneNumbers.filter(phone => !registeredPhoneSet.has(phone));
+    const registeredPhoneSet = new Set(users.map(u => phoneKey(u.phone_number)));
+    const unregistered = phoneNumbers.filter(phone => !registeredPhoneSet.has(phoneKey(phone)));
 
     res.json({
       success: true,
@@ -555,7 +607,9 @@ const getDashboard = async (req, res, next) => {
     //
     // total = you_are_owed - you_owe (mathematically equal to the old per-group
     // sum, so existing TOTAL invariants are preserved).
-    const balances = pairTotals(await userPairNets(id, await activeGroupIds(id)));
+    // In the user's home currency, groups in other currencies converted.
+    const home = (await User.findById(id))?.preferred_currency || 'INR';
+    const balances = await homeTotals(await userPairNets(id, await activeGroupIds(id)), home);
 
 
     // Latest expenses across the user's groups, with the group name + paid-by user.
@@ -630,6 +684,12 @@ const getDashboard = async (req, res, next) => {
       youAreOwed: parseFloat(balances.you_are_owed) || 0,
       youOwe: parseFloat(balances.you_owe) || 0,
       totalBalance: parseFloat(balances.total) || 0,
+      // The three above are in `currency`; `approx` when other currencies
+      // were converted into it at today's rate.
+      currency: balances.currency,
+      approx: balances.approx,
+      incomplete: balances.incomplete,
+      byCurrency: balances.byCurrency,
       recentExpenses,
     };
     cache.set(cacheKey, data, 60);
@@ -1037,6 +1097,9 @@ const getPaymentInfo = async (req, res, next) => {
         name: user.name,
         hasUpiId: !!user.upi_id,
         upiId: owedAmount > 0 ? user.upi_id || null : null,
+        // PayPal.me / Revolut.me, for groups outside rupees; same rule.
+        hasPaymentLink: !!user.payment_link,
+        paymentLink: owedAmount > 0 ? user.payment_link || null : null,
         owedAmount,
       },
     });
@@ -1100,93 +1163,35 @@ const getReports = async (req, res, next) => {
     }
 
     const period = (req.query.period || 'month').toString().toLowerCase();
-    let windowStartSql;
-    switch (period) {
-      case 'year':
-        windowStartSql = "date_trunc('month', NOW()) - INTERVAL '11 months'";
-        break;
-      case 'quarter':
-        windowStartSql = "date_trunc('month', NOW()) - INTERVAL '2 months'";
-        break;
-      case 'month':
-      default:
-        windowStartSql = "date_trunc('month', NOW())";
-        break;
-    }
 
-    // Snapshot of current outstanding balances — same shape as dashboard's
-    // you_owe / you_are_owed numbers. We intentionally do NOT period-window
-    // these (debts don't have a "this month" — they're either outstanding
-    // now or settled).
-    // Pair-level netting — same shape as the dashboard query so the Reports
-    // screen's you_are_owed / you_owe match the homescreen exactly. See the
-    // long comment in getDashboard for the why.
-    const balances = pairTotals(await userPairNets(id, await activeGroupIds(id)));
+    // Outstanding balances now (not windowed: a debt is open or settled),
+    // pair-netted like the dashboard, in the home currency.
+    const home = (await User.findById(id))?.preferred_currency || 'INR';
+    const balances = await homeTotals(await userPairNets(id, await activeGroupIds(id)), home);
+    const report = await getUserReport(id, period, home);
 
-
-    // Per-category spend = amount the caller *consumed* (their own split row)
-    // within the window. Counts the caller's portion of every expense in
-    // every group they're a member of.
-    const categoryResult = await query(
-      `SELECT COALESCE(NULLIF(e.category, ''), 'other') AS category,
-              COALESCE(SUM(es.amount), 0) AS amount
-         FROM expense_splits es
-         JOIN expenses e ON e.id = es.expense_id
-         JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = $1 AND gm.deleted_at IS NULL
-         JOIN groups g ON g.id = e.group_id AND g.deleted_at IS NULL
-        WHERE es.user_id = $1
-          AND es.deleted_at IS NULL
-          AND e.deleted_at IS NULL
-          AND e.expense_date >= ${windowStartSql}
-        GROUP BY COALESCE(NULLIF(e.category, ''), 'other')
-        ORDER BY amount DESC`,
-      [id]
-    );
-
-    const categorySpending = {};
-    for (const row of categoryResult.rows) {
-      categorySpending[row.category] = parseFloat(row.amount);
-    }
-    const totalSpending = Object.values(categorySpending)
-      .reduce((sum, v) => sum + v, 0);
-    const topCategories = Object.entries(categorySpending)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([category, amount]) => ({ category, amount }));
-
-    // Monthly spend series — bucketed by calendar month so the bar chart's
-    // X axis has stable labels regardless of timezone. Months in the window
-    // with zero spend are filled in client-side.
-    const monthlyResult = await query(
-      `SELECT to_char(date_trunc('month', e.expense_date), 'YYYY-MM') AS month,
-              COALESCE(SUM(es.amount), 0) AS amount
-         FROM expense_splits es
-         JOIN expenses e ON e.id = es.expense_id
-         JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = $1 AND gm.deleted_at IS NULL
-         JOIN groups g ON g.id = e.group_id AND g.deleted_at IS NULL
-        WHERE es.user_id = $1
-          AND es.deleted_at IS NULL
-          AND e.deleted_at IS NULL
-          AND e.expense_date >= ${windowStartSql}
-        GROUP BY date_trunc('month', e.expense_date)
-        ORDER BY date_trunc('month', e.expense_date)`,
-      [id]
-    );
+    // Fields older apps read: per-category / per-month spend and the top 5,
+    // now in the home currency too (they used to add ₹ and € together).
+    const categorySpending = Object.fromEntries(report.categories.map((c) => [c.category, c.amount]));
     const monthlySpending = {};
-    for (const row of monthlyResult.rows) {
-      monthlySpending[row.month] = parseFloat(row.amount);
+    for (const t of report.trend) {
+      const m = t.key.slice(0, 7);
+      monthlySpending[m] = Math.round(((monthlySpending[m] ?? 0) + t.spent) * 100) / 100;
     }
+    for (const m of Object.keys(monthlySpending)) if (monthlySpending[m] === 0) delete monthlySpending[m];
 
     res.json({
       success: true,
       data: {
-        period,
-        totalSpending,
+        ...report,
+        totalSpending: report.summary.spent,
         youOwe: parseFloat(balances.you_owe || 0),
         owedToYou: parseFloat(balances.you_are_owed || 0),
+        balanceCurrency: balances.currency,
+        balancesApprox: balances.approx,
         categorySpending,
         monthlySpending,
-        topCategories,
+        topCategories: report.categories.slice(0, 5).map((c) => ({ category: c.category, amount: c.amount })),
       },
     });
   } catch (error) {

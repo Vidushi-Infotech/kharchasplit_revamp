@@ -47,7 +47,7 @@ class SpendOverviewCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            CurrencyFormatter.format(s.spent, currency: '₹'),
+            CurrencyFormatter.format(s.spent),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 30,
@@ -65,13 +65,13 @@ class SpendOverviewCard extends StatelessWidget {
               children: [
                 _Small(
                   label: AppStrings.personalIncome,
-                  value: CurrencyFormatter.format(s.income, currency: '₹'),
+                  value: CurrencyFormatter.format(s.income),
                 ),
                 _Small(
                   label: saved >= 0
                       ? AppStrings.insightsSaved
                       : AppStrings.insightsOverspent,
-                  value: CurrencyFormatter.format(saved.abs(), currency: '₹'),
+                  value: CurrencyFormatter.format(saved.abs()),
                 ),
                 if (rate != null && rate > 0)
                   _Small(

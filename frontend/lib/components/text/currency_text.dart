@@ -7,7 +7,9 @@ import '../../core/utils/currency_formatter.dart';
 /// Automatically applies color based on positive/negative
 class CurrencyText extends StatelessWidget {
   final double amount;
-  final String currency;
+
+  /// ISO code or symbol; null = the user's home currency.
+  final String? currency;
   final TextStyle? textStyle;
   final bool showSign;
   final int decimalPlaces;
@@ -18,7 +20,7 @@ class CurrencyText extends StatelessWidget {
   const CurrencyText(
     this.amount, {
     Key? key,
-    this.currency = '₹',
+    this.currency,
     this.textStyle,
     this.showSign = false,
     this.decimalPlaces = 2,
@@ -93,13 +95,15 @@ class CurrencyText extends StatelessWidget {
 /// Compact currency display for cards and tiles
 class CompactCurrencyText extends StatelessWidget {
   final double amount;
-  final String currency;
+
+  /// ISO code or symbol; null = the user's home currency.
+  final String? currency;
   final TextStyle? textStyle;
 
   const CompactCurrencyText(
     this.amount, {
     Key? key,
-    this.currency = '₹',
+    this.currency,
     this.textStyle,
   }) : super(key: key);
 

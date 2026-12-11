@@ -10,7 +10,7 @@ class BalanceAmountLabel extends StatelessWidget {
     super.key,
     required this.tone,
     required this.amount,
-    this.currency = '₹',
+    this.currency,
     this.forExpense = false,
     this.label,
   });
@@ -19,7 +19,9 @@ class BalanceAmountLabel extends StatelessWidget {
 
   /// Shown as an absolute value; the tone carries the direction.
   final double amount;
-  final String currency;
+
+  /// ISO code or symbol; null = the user's home currency.
+  final String? currency;
 
   /// Expense rows say "you lent / you borrowed"; group and friend rows say
   /// "you are owed / you owe".
@@ -32,10 +34,8 @@ class BalanceAmountLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = tone.color(isDark);
-    final text =
-        label ?? (forExpense ? tone.expenseLabel : tone.balanceLabel);
-    final showAmount =
-        tone == BalanceTone.owed || tone == BalanceTone.owe;
+    final text = label ?? (forExpense ? tone.expenseLabel : tone.balanceLabel);
+    final showAmount = tone == BalanceTone.owed || tone == BalanceTone.owe;
     final textTheme = Theme.of(context).textTheme;
 
     return Semantics(

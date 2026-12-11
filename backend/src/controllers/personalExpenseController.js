@@ -7,6 +7,8 @@ import {
   TREND_MONTHS,
 } from '../utils/personalSummary.js';
 import { todayIST } from '../utils/recurrence.js';
+import { toCurrencyCode } from '../utils/currencies.js';
+import User from '../models/User.js';
 
 /**
  * Get personal expenses for a user
@@ -121,8 +123,21 @@ const accountMissing = async (req, res, accountId) => {
  */
 const createPersonalExpense = async (req, res, next) => {
   try {
-    const { kind, accountId, description, amount, currency, category, receiptBase64, notes, expenseDate } = req.body;
+    const { kind, accountId, description, amount, category, receiptBase64, notes, expenseDate } = req.body;
     if (await accountMissing(req, res, accountId)) return;
+
+    // A code (or an older app's symbol); none: the user's home currency.
+    let currency;
+    if (req.body.currency !== undefined && req.body.currency !== null) {
+      // An unlisted 3-letter code from an older app is kept as it was.
+      const raw = String(req.body.currency).trim().toUpperCase();
+      currency = toCurrencyCode(raw) ?? (/^[A-Z]{3}$/.test(raw) ? raw : undefined);
+      if (!currency) {
+        return res.status(400).json({ success: false, code: 'INVALID_CURRENCY', error: 'This currency is not supported' });
+      }
+    } else {
+      currency = (await User.findById(req.user.id))?.preferred_currency || 'INR';
+    }
 
     const expense = await PersonalExpense.create({
       userId: req.user.id,

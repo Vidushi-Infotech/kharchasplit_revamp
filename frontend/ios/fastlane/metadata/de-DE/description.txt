@@ -1,0 +1,36 @@
+KharchaSplit macht es einfach, Ausgaben mit Freunden zu teilen und dein eigenes Geld im Blick zu behalten. Urlaub, WG, Abendessen oder Ausflug: trag ein, was bezahlt wurde, und die App rechnet aus, wer wem wie viel schuldet.
+
+AUSGABEN MIT FREUNDEN TEILEN
+• Gleichmäßig, nach Beträgen, Prozenten oder Anteilen aufteilen
+• Mehrere haben bezahlt? Einfach alle Zahler eintragen
+• Beleg scannen: der Betrag wird automatisch ausgefüllt
+• Miete, Rechnungen und Abos wiederholen sich automatisch
+• Schulden vereinfachen: weniger Zahlungen, um die Gruppe auszugleichen
+
+JEDE WÄHRUNG
+• Deine Währung wird nach deinem Land eingestellt: Euro, Franken, Pfund, Złoty, Kronen und insgesamt 38 Währungen
+• Jede Gruppe hat ihre eigene Währung; Ausgaben in einer anderen Währung werden zum Tageskurs umgerechnet
+• Gruppenwährung später ändern? Alle Beträge werden für dich umgerechnet
+• Gesamtsummen über alle Gruppen in deiner Währung
+
+AUSGLEICHEN
+• Hinterlege deinen PayPal.me- oder Revolut.me-Link, und Freunde bezahlen dich mit einem Tippen
+• Bargeld oder Überweisungen festhalten; die Salden sind sofort für alle aktuell
+• Alles mit einer Person auf einmal ausgleichen
+
+JEDEN EINLADEN
+Füge Freunde aus deinen Kontakten hinzu, mit Telefonnummern aus jedem Land. Noch nicht bei KharchaSplit? Lade sie per WhatsApp ein; ihr Anteil wartet schon auf sie.
+
+PERSÖNLICHER MODUS
+Eigene Ausgaben und Einnahmen erfassen, Monatsbudgets festlegen, Bargeld-, Bank- und Kartenkonten verwalten und vor fälligen Rechnungen erinnert werden.
+
+AUSSERDEM
+• Klare Salden: Grün für Geld, das du bekommst, Rot für Geld, das du schuldest
+• Benachrichtigungen, wenn Freunde Ausgaben eintragen oder dich bezahlen
+• Berichte und CSV-Export
+• Dunkelmodus
+• Smartphone, Tablet und Web, auf allen Geräten synchronisiert
+
+Die App ist auf Englisch.
+
+Fragen oder Ideen? Schreib uns an support@kharchasplit.com

@@ -26,14 +26,25 @@ const BATCH_SIZE = 20;
 const TICK_SECONDS = 60;
 const STUCK_MINUTES = 10;
 
-export async function enqueue({ userId = null, toEmail, type, subject, text, html, dedupeKey = null }) {
+/**
+ * @param {Array<{filename: string, contentType?: string, content: Buffer|string}>} [attachments]
+ *        Files to send with the mail; stored base64 in the row.
+ */
+export async function enqueue({ userId = null, toEmail, type, subject, text, html, dedupeKey = null, attachments = null }) {
   if (!toEmail || !toEmail.includes('@')) return null;
+  const files = attachments?.length
+    ? JSON.stringify(attachments.map((a) => ({
+      filename: a.filename,
+      contentType: a.contentType || 'application/octet-stream',
+      content: Buffer.isBuffer(a.content) ? a.content.toString('base64') : String(a.content),
+    })))
+    : null;
   const result = await query(
-    `INSERT INTO email_outbox (user_id, to_email, type, subject, text_body, html_body, dedupe_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO email_outbox (user_id, to_email, type, subject, text_body, html_body, dedupe_key, attachments)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (dedupe_key) DO NOTHING
      RETURNING id`,
-    [userId, toEmail, type, subject, text, html, dedupeKey],
+    [userId, toEmail, type, subject, text, html, dedupeKey, files],
   );
   if (result.rows.length > 0) kick();
   return result.rows[0]?.id || null;
@@ -75,7 +86,7 @@ export async function processBatch() {
          LIMIT $1
          FOR UPDATE SKIP LOCKED
       )
-      RETURNING id, to_email, type, subject, text_body, html_body, attempts`,
+      RETURNING id, to_email, type, subject, text_body, html_body, attachments, attempts`,
     [BATCH_SIZE],
   );
 
@@ -85,6 +96,11 @@ export async function processBatch() {
       subject: row.subject,
       text: row.text_body,
       html: row.html_body,
+      attachments: (row.attachments || []).map((a) => ({
+        filename: a.filename,
+        contentType: a.contentType,
+        content: Buffer.from(a.content, 'base64'),
+      })),
     });
     if (res.success) {
       await query(

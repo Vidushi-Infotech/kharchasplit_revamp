@@ -14,7 +14,8 @@ abstract final class OutboxRules {
   static OutboxKind? kindFor(String method, String path) {
     final m = method.toUpperCase();
     if (m == 'POST' && path == '/expenses') return OutboxKind.createExpense;
-    if (m == 'POST' && path == '/settlements') return OutboxKind.createSettlement;
+    if (m == 'POST' && path == '/settlements')
+      return OutboxKind.createSettlement;
     final id = _expenseById.firstMatch(path)?.group(1);
     if (id == null || id == 'category-suggestion') return null;
     if (m == 'PUT') return OutboxKind.updateExpense;
@@ -23,13 +24,17 @@ abstract final class OutboxRules {
   }
 
   /// The expense id in `/expenses/:id`.
-  static String? expenseIdOf(String path) => _expenseById.firstMatch(path)?.group(1);
+  static String? expenseIdOf(String path) =>
+      _expenseById.firstMatch(path)?.group(1);
 
   static bool isLocalId(String? id) => id != null && id.startsWith('local-');
-  static String itemIdOfLocal(String localId) => localId.substring('local-'.length);
+  static String itemIdOfLocal(String localId) =>
+      localId.substring('local-'.length);
 
   /// Body to keep: unchanged, or without the receipt if too big.
-  static ({Map<String, dynamic>? body, bool receiptDropped}) trimBody(Map<String, dynamic>? body) {
+  static ({Map<String, dynamic>? body, bool receiptDropped}) trimBody(
+    Map<String, dynamic>? body,
+  ) {
     if (body == null || jsonEncode(body).length <= maxBodyChars) {
       return (body: body, receiptDropped: false);
     }
@@ -64,8 +69,12 @@ abstract final class OutboxRules {
       }
     }
     if (incoming.kind == OutboxKind.updateExpense && target != null) {
-      final prev = items.where((i) =>
-          i.kind == OutboxKind.updateExpense && i.expenseId == target && !i.isFailed);
+      final prev = items.where(
+        (i) =>
+            i.kind == OutboxKind.updateExpense &&
+            i.expenseId == target &&
+            !i.isFailed,
+      );
       if (prev.isNotEmpty) {
         final base = prev.first.body?['baseUpdatedAt'];
         return [
@@ -79,7 +88,9 @@ abstract final class OutboxRules {
     }
     if (incoming.kind == OutboxKind.deleteExpense && target != null) {
       return [
-        ...items.where((i) => !(i.kind == OutboxKind.updateExpense && i.expenseId == target)),
+        ...items.where(
+          (i) => !(i.kind == OutboxKind.updateExpense && i.expenseId == target),
+        ),
         incoming,
       ];
     }
@@ -88,12 +99,19 @@ abstract final class OutboxRules {
 
   /// What the app is told right away for a queued write (as if the server
   /// had answered), so screens close as on success.
-  static Map<String, dynamic> syntheticResponse(OutboxItem item, {DateTime? now}) {
+  static Map<String, dynamic> syntheticResponse(
+    OutboxItem item, {
+    DateTime? now,
+  }) {
     final at = (now ?? DateTime.now()).toIso8601String();
     final b = item.body ?? const {};
     switch (item.kind) {
       case OutboxKind.createExpense:
-        return {'success': true, 'queued': true, 'data': expenseJson(item, at: at)};
+        return {
+          'success': true,
+          'queued': true,
+          'data': expenseJson(item, at: at),
+        };
       case OutboxKind.updateExpense:
         return {
           'success': true,
@@ -130,19 +148,37 @@ abstract final class OutboxRules {
   }
 
   /// A queued create as the API's expense JSON (for showing it offline).
-  static Map<String, dynamic> expenseJson(OutboxItem item, {required String at}) {
+  static Map<String, dynamic> expenseJson(
+    OutboxItem item, {
+    required String at,
+  }) {
     final b = item.body ?? const {};
     final participants = (b['participants'] as List?) ?? const [];
-    final payers = (b['payers'] as List?) ??
+    final payers =
+        (b['payers'] as List?) ??
         [
           {'userId': b['paidById'], 'amount': b['amount']},
         ];
+    // Entered in another currency: the amounts are in that currency until
+    // the server converts them. With a typed rate, show them converted
+    // (close enough until sync); without one, label them with their own
+    // currency instead of the group's.
+    final original = b['originalCurrency'] as String?;
+    final rate = (b['fxRate'] as num?)?.toDouble();
+    Object? money(Object? v) => original != null && rate != null && v is num
+        ? double.parse((v * rate).toStringAsFixed(2))
+        : v;
     return {
       'id': item.localId,
       'group_id': b['groupId'] ?? item.groupId,
       'description': b['description'],
-      'amount': b['amount'],
-      'currency': b['currency'],
+      'amount': money(b['amount']),
+      'currency': original != null && rate == null ? original : b['currency'],
+      if (original != null && rate != null) ...{
+        'original_amount': b['amount'],
+        'original_currency': original,
+        'fx_rate': rate,
+      },
       'category': b['category'],
       'paid_by': b['paidById'],
       'paid_by_name': b['paidByName'],
@@ -156,14 +192,14 @@ abstract final class OutboxRules {
         for (final p in participants.whereType<Map>())
           {
             'user_id': p['userId'],
-            'amount': p['amount'],
+            'amount': money(p['amount']),
             'percentage': p['percentage'],
             'shares': p['shares'],
           },
       ],
       'payers': [
         for (final p in payers.whereType<Map>())
-          {'user_id': p['userId'], 'amount': p['amount']},
+          {'user_id': p['userId'], 'amount': money(p['amount'])},
       ],
     };
   }
@@ -182,7 +218,8 @@ abstract final class OutboxRules {
     final map = body is Map ? body : const {};
     final code = map['code'] as String?;
     // Deleting something already deleted is what we wanted.
-    if (item.kind == OutboxKind.deleteExpense && (status == 410 || status == 404)) {
+    if (item.kind == OutboxKind.deleteExpense &&
+        (status == 410 || status == 404)) {
       return const SendOutcome.done();
     }
     // A replay of an edit that did reach the server the first time (its
@@ -197,7 +234,9 @@ abstract final class OutboxRules {
     if (body == null || current is! Map) return false;
     final amount = double.tryParse('${current['amount']}');
     return body['description'] == current['description'] &&
-        (body['amount'] == null || (amount != null && (amount - (body['amount'] as num)).abs() < 0.005));
+        (body['amount'] == null ||
+            (amount != null &&
+                (amount - (body['amount'] as num)).abs() < 0.005));
   }
 }
 

@@ -1,5 +1,6 @@
 import { query, transaction  } from '../config/database.js';
 import { cache, TTL } from '../services/cacheService.js';
+import { phoneKey } from '../utils/phone.js';
 
 class Group {
   /**
@@ -232,11 +233,13 @@ class Group {
   static async getMembers(groupId) {
     return cache.getOrSet(`group:${groupId}:members`, TTL.GROUP_MEMBERS, async () => {
       const result = await query(
-        // Prefer the canonical users.name (kept fresh by profile updates) over
-        // the snapshot stored in group_members.name at invite time. Falls back
-        // to gm.name only when the linked user row is missing (orphaned join).
+        // A registered person's own name (kept fresh by profile updates).
+        // Until they set one — not registered yet, or signup stopped before
+        // the profile step — the name the inviter saved them under in this
+        // group (group_members.name, from their contacts).
         `SELECT gm.group_id, gm.user_id,
-                COALESCE(NULLIF(u.name, ''), gm.name) AS name,
+                CASE WHEN u.is_placeholder THEN COALESCE(NULLIF(TRIM(gm.name), ''), u.name)
+                     ELSE COALESCE(NULLIF(TRIM(u.name), ''), gm.name) END AS name,
                 gm.phone_number, gm.email,
                 gm.role, gm.joined_at, gm.added_by, u.is_placeholder,
                 u.profile_image_base64
@@ -267,7 +270,8 @@ class Group {
     const result = await query(
       // See note in getMembers — prefer the live users.name.
       `SELECT gm.group_id, gm.user_id,
-              COALESCE(NULLIF(u.name, ''), gm.name) AS name,
+              CASE WHEN u.is_placeholder THEN COALESCE(NULLIF(TRIM(gm.name), ''), u.name)
+                     ELSE COALESCE(NULLIF(TRIM(u.name), ''), gm.name) END AS name,
               gm.phone_number, gm.email,
               gm.role, gm.joined_at, gm.added_by, u.is_placeholder,
               u.profile_image_base64
@@ -521,8 +525,8 @@ class Group {
       `SELECT pi.*, g.name as group_name
        FROM pending_group_invites pi
        JOIN groups g ON pi.group_id = g.id AND g.deleted_at IS NULL
-       WHERE pi.phone_number = $1`,
-      [phoneNumber]
+       WHERE phone_key(pi.phone_number) = $1`,
+      [phoneKey(phoneNumber)]
     );
     return result.rows;
   }
@@ -561,8 +565,8 @@ class Group {
    */
   static async deletePendingInviteByPhone(groupId, phoneNumber) {
     const result = await query(
-      'DELETE FROM pending_group_invites WHERE group_id = $1 AND phone_number = $2 RETURNING id',
-      [groupId, phoneNumber]
+      'DELETE FROM pending_group_invites WHERE group_id = $1 AND phone_key(phone_number) = $2 RETURNING id',
+      [groupId, phoneKey(phoneNumber)]
     );
     return result.rows.length > 0;
   }
@@ -575,8 +579,8 @@ class Group {
    */
   static async hasPendingInvite(groupId, phoneNumber) {
     const result = await query(
-      'SELECT id FROM pending_group_invites WHERE group_id = $1 AND phone_number = $2',
-      [groupId, phoneNumber]
+      'SELECT id FROM pending_group_invites WHERE group_id = $1 AND phone_key(phone_number) = $2',
+      [groupId, phoneKey(phoneNumber)]
     );
     return result.rows.length > 0;
   }

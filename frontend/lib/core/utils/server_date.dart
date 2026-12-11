@@ -19,3 +19,24 @@ DateTime? parseServerCalendarDate(String raw) {
   final ist = instant.toUtc().add(const Duration(hours: 5, minutes: 30));
   return DateTime(ist.year, ist.month, ist.day);
 }
+
+/// When a personal entry happened, for its row ("Food · 9:40 PM"): the day
+/// it is for ([dateRaw], the server's calendar date, any time zone) at the
+/// local time it was logged ([createdRaw], an instant). The server keeps
+/// only the day, so without this every row read "12:00 AM", and outside
+/// India the previous day.
+DateTime personalExpenseDateTime(Object? dateRaw, Object? createdRaw) {
+  final day = dateRaw is String ? parseServerCalendarDate(dateRaw) : null;
+  final created = createdRaw is String
+      ? DateTime.tryParse(createdRaw)?.toLocal()
+      : null;
+  if (day == null) return created ?? DateTime.now();
+  if (created == null) return day;
+  return DateTime(
+    day.year,
+    day.month,
+    day.day,
+    created.hour,
+    created.minute,
+  );
+}

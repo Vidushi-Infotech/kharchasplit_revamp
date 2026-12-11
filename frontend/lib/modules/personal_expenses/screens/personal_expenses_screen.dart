@@ -717,7 +717,7 @@ class _WalletCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        CurrencyFormatter.format(available, currency: '₹'),
+                        CurrencyFormatter.format(available),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 30,
@@ -753,7 +753,7 @@ class _WalletCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Spent this month ${CurrencyFormatter.format(spent, currency: '₹')} '
+                        'Spent this month ${CurrencyFormatter.format(spent)} '
                         '· $expenseCount ${expenseCount == 1 ? 'expense' : 'expenses'}',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.82),
@@ -819,7 +819,7 @@ class _SourceChip extends StatelessWidget {
           Icon(icon, size: 12, color: Colors.white),
           const SizedBox(width: 6),
           Text(
-            '$label · ${CurrencyFormatter.format(amount, currency: '₹')}',
+            '$label · ${CurrencyFormatter.format(amount)}',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 11,

@@ -24,5 +24,5 @@ extension AccountTypeStyle on WalletSourceType {
 /// A balance as people read it: a card that's owed shows "₹X due".
 String accountBalanceText(WalletSource s) =>
     s.type == WalletSourceType.card && s.balance < 0
-    ? '${CurrencyFormatter.format(-s.balance, currency: '₹')} ${AppStrings.accountDue}'
-    : CurrencyFormatter.format(s.balance, currency: '₹');
+    ? '${CurrencyFormatter.format(-s.balance)} ${AppStrings.accountDue}'
+    : CurrencyFormatter.format(s.balance);

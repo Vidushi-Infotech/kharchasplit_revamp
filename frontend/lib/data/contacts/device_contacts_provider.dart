@@ -17,14 +17,40 @@ class ContactsPermissionDenied implements Exception {
 final deviceContactsProvider =
     AsyncNotifierProvider<DeviceContactsNotifier, List<Contact>>(
   DeviceContactsNotifier.new,
+  // No automatic retry: a "no" to the permission doesn't change by asking
+  // again, and while Riverpod retried (every 0.4s, 0.8s, 1.6s…) the picker
+  // sat on its loading skeleton forever instead of saying access is off.
+  retry: (_, _) => null,
 );
 
 class DeviceContactsNotifier extends AsyncNotifier<List<Contact>> {
-  @override
-  Future<List<Contact>> build() => _fetch();
+  // Asking for the permission, once at a time, and not again by itself
+  // after a "no". Several places read the contacts at once (the picker's
+  // build and its refresh, the name resolver), which showed the dialog
+  // twice; and on Android a "don't ask again" answer comes back without a
+  // dialog but pauses and resumes the app, whose resume handler asked
+  // again: a loop that ended with the app closing. A refresh the user
+  // starts (Retry, pull to refresh) still asks.
+  static Future<bool>? _asking;
+  static bool _refused = false;
+  bool _userAsked = false;
 
-  Future<List<Contact>> _fetch() async {
-    final ok = await FlutterContacts.requestPermission(readonly: true);
+  Future<bool> _permission({required bool userAsked}) {
+    if (_refused && !userAsked) return Future.value(false);
+    return _asking ??= FlutterContacts.requestPermission(readonly: true)
+        .then((ok) => !(_refused = !ok))
+        .whenComplete(() => _asking = null);
+  }
+
+  @override
+  Future<List<Contact>> build() {
+    final userAsked = _userAsked;
+    _userAsked = false;
+    return _fetch(userAsked: userAsked);
+  }
+
+  Future<List<Contact>> _fetch({bool userAsked = false}) async {
+    final ok = await _permission(userAsked: userAsked);
     if (!ok) throw const ContactsPermissionDenied();
 
     // withProperties=true → load phones + emails (we need phones for matching).
@@ -44,6 +70,7 @@ class DeviceContactsNotifier extends AsyncNotifier<List<Contact>> {
   /// A failed fetch lands in [state] rather than being thrown, matching the
   /// old `AsyncValue.guard` behaviour.
   Future<void> refresh() async {
+    _userAsked = true;
     ref.invalidateSelf();
     try {
       await future;

@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../components/buttons/glass_icon_button.dart';
+import '../../../components/inputs/phone_number_field.dart';
+import '../../../core/phone/phone_numbers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../state/auth_provider.dart';
@@ -29,6 +32,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneController = TextEditingController();
+  IsoCode _country = PhoneNumbers.home;
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   final _phoneFocus = FocusNode();
@@ -67,23 +71,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
   }
 
-  bool get _phoneValid {
-    final v = _phoneController.text.trim();
-    if (v.isEmpty) return false;
-    if (v.startsWith('+')) return RegExp(r'^\+\d{10,15}$').hasMatch(v);
-    return RegExp(r'^\d{10}$').hasMatch(v);
-  }
+  bool get _phoneValid =>
+      PhoneNumbers.isValid(_phoneController.text, _country, strict: true);
+
+  /// The number in E.164, for the server.
+  String get _phoneE164 =>
+      PhoneNumbers.e164(_phoneController.text, _country, strict: true) ??
+      _phoneController.text.trim();
 
   bool get _passwordLongEnough => _passwordController.text.length >= 6;
   bool get _passwordsMatch =>
       _passwordController.text == _confirmController.text;
-  bool get _canSubmit =>
-      _phoneValid && _passwordLongEnough && _passwordsMatch;
+  bool get _canSubmit => _phoneValid && _passwordLongEnough && _passwordsMatch;
 
   Future<void> _handleRegister() async {
     if (!_phoneValid) {
-      setState(
-          () => _error = 'Enter a 10-digit number or +country code');
+      setState(() => _error = 'Enter a valid number for the selected country');
       return;
     }
     if (!_passwordLongEnough) {
@@ -94,15 +97,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       setState(() => _error = 'Passwords do not match');
       return;
     }
-    final ok = await ref.read(authProvider.notifier).registerWithPassword(
-          phone: _phoneController.text.trim(),
+    final ok = await ref
+        .read(authProvider.notifier)
+        .registerWithPassword(
+          phone: _phoneE164,
           password: _passwordController.text,
           confirmPassword: _confirmController.text,
         );
     if (!mounted) return;
+    TextInput.finishAutofillContext(shouldSave: ok);
     if (!ok) {
-      setState(() => _error =
-          ref.read(authProvider).errorMessage ?? 'Could not register');
+      setState(
+        () => _error =
+            ref.read(authProvider).errorMessage ?? 'Could not register',
+      );
       return;
     }
     // Backend signed us in already; profile setup is required next.
@@ -173,96 +181,105 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(
-                      24, 56, 24, 24 + bottomInset),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _Hero(isDark: isDark),
-                      const SizedBox(height: 36),
-                      _SectionLabel(isDark: isDark, text: 'PHONE NUMBER'),
-                      const SizedBox(height: 8),
-                      _PhoneField(
-                        controller: _phoneController,
-                        focusNode: _phoneFocus,
-                        isDark: isDark,
-                        hasError: _error != null && !_phoneValid,
-                        onSubmitted: (_) => _passwordFocus.requestFocus(),
-                      ),
-                      const SizedBox(height: 18),
-                      _SectionLabel(isDark: isDark, text: 'PASSWORD'),
-                      const SizedBox(height: 8),
-                      _PasswordField(
-                        controller: _passwordController,
-                        focusNode: _passwordFocus,
-                        isDark: isDark,
-                        hasError: _error != null &&
-                            _phoneValid &&
-                            !_passwordLongEnough,
-                        obscure: _obscurePassword,
-                        hint: 'At least 6 characters',
-                        onToggleObscure: () => setState(
-                            () => _obscurePassword = !_obscurePassword),
-                        onSubmitted: (_) => _confirmFocus.requestFocus(),
-                      ),
-                      const SizedBox(height: 18),
-                      _SectionLabel(
-                          isDark: isDark, text: 'CONFIRM PASSWORD'),
-                      const SizedBox(height: 8),
-                      _PasswordField(
-                        controller: _confirmController,
-                        focusNode: _confirmFocus,
-                        isDark: isDark,
-                        hasError: _error != null &&
-                            _passwordLongEnough &&
-                            !_passwordsMatch,
-                        obscure: _obscureConfirm,
-                        hint: 'Re-enter your password',
-                        onToggleObscure: () => setState(
-                            () => _obscureConfirm = !_obscureConfirm),
-                        onSubmitted: (_) =>
-                            _canSubmit && !loading ? _handleRegister() : null,
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              size: 14,
-                              color: AppColors.warning,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                _error!,
-                                style:
-                                    AppTextStyles.caption(isDark).copyWith(
-                                  color: AppColors.warning,
-                                  fontWeight: FontWeight.w600,
+                  padding: EdgeInsets.fromLTRB(24, 56, 24, 24 + bottomInset),
+                  child: AutofillGroup(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Hero(isDark: isDark),
+                        const SizedBox(height: 36),
+                        _SectionLabel(isDark: isDark, text: 'PHONE NUMBER'),
+                        const SizedBox(height: 8),
+                        PhoneNumberField(
+                          controller: _phoneController,
+                          focusNode: _phoneFocus,
+                          country: _country,
+                          onCountryChanged: (c) => setState(() {
+                            _country = c;
+                            _error = null;
+                          }),
+                          isDark: isDark,
+                          hasError: _error != null && !_phoneValid,
+                          onSubmitted: (_) => _passwordFocus.requestFocus(),
+                        ),
+                        const SizedBox(height: 18),
+                        _SectionLabel(isDark: isDark, text: 'PASSWORD'),
+                        const SizedBox(height: 8),
+                        _PasswordField(
+                          controller: _passwordController,
+                          focusNode: _passwordFocus,
+                          isDark: isDark,
+                          hasError:
+                              _error != null &&
+                              _phoneValid &&
+                              !_passwordLongEnough,
+                          obscure: _obscurePassword,
+                          hint: 'At least 6 characters',
+                          onToggleObscure: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
+                          onSubmitted: (_) => _confirmFocus.requestFocus(),
+                        ),
+                        const SizedBox(height: 18),
+                        _SectionLabel(isDark: isDark, text: 'CONFIRM PASSWORD'),
+                        const SizedBox(height: 8),
+                        _PasswordField(
+                          controller: _confirmController,
+                          focusNode: _confirmFocus,
+                          isDark: isDark,
+                          hasError:
+                              _error != null &&
+                              _passwordLongEnough &&
+                              !_passwordsMatch,
+                          obscure: _obscureConfirm,
+                          hint: 'Re-enter your password',
+                          onToggleObscure: () => setState(
+                            () => _obscureConfirm = !_obscureConfirm,
+                          ),
+                          onSubmitted: (_) =>
+                              _canSubmit && !loading ? _handleRegister() : null,
+                          textInputAction: TextInputAction.go,
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.error_outline_rounded,
+                                size: 14,
+                                color: AppColors.warning,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: AppTextStyles.caption(isDark).copyWith(
+                                    color: AppColors.warning,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        _ContinueButton(
+                          isDark: isDark,
+                          enabled: _canSubmit && !loading,
+                          loading: loading,
+                          label: 'Create account',
+                          onPressed: _handleRegister,
                         ),
+                        const SizedBox(height: 18),
+                        _LoginLink(
+                          isDark: isDark,
+                          onTap: loading ? null : () => context.go('/login'),
+                        ),
+                        const SizedBox(height: 32),
+                        _TermsFooter(isDark: isDark),
+                        const SizedBox(height: 16),
                       ],
-                      const SizedBox(height: 24),
-                      _ContinueButton(
-                        isDark: isDark,
-                        enabled: _canSubmit && !loading,
-                        loading: loading,
-                        label: 'Create account',
-                        onPressed: _handleRegister,
-                      ),
-                      const SizedBox(height: 18),
-                      _LoginLink(
-                        isDark: isDark,
-                        onTap: loading ? null : () => context.go('/login'),
-                      ),
-                      const SizedBox(height: 32),
-                      _TermsFooter(isDark: isDark),
-                      const SizedBox(height: 16),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -278,22 +295,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ? GlassIconButton(
                         icon: Icons.arrow_back_rounded,
                         sfSymbol: 'chevron.left',
-                        tooltip:
-                            MaterialLocalizations.of(context).backButtonTooltip,
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
                         onPressed: loading ? null : _back,
                       )
                     : Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.arrow_back_rounded,
-                      color: AppColors.textPrimary(isDark),
-                    ),
-                    onPressed: loading ? null : _back,
-                  ),
-                ),
+                        color: Colors.transparent,
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: IconButton(
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
+                            color: AppColors.textPrimary(isDark),
+                          ),
+                          onPressed: loading ? null : _back,
+                        ),
+                      ),
               ),
             ),
           ),
@@ -322,24 +340,19 @@ class _Hero extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.cardBg(isDark),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: AppColors.divider(isDark),
-              width: 1,
-            ),
+            border: Border.all(color: AppColors.divider(isDark), width: 1),
             boxShadow: [
               BoxShadow(
-                color: AppColors.tealDark
-                    .withValues(alpha: isDark ? 0.18 : 0.10),
+                color: AppColors.tealDark.withValues(
+                  alpha: isDark ? 0.18 : 0.10,
+                ),
                 blurRadius: 24,
                 offset: const Offset(0, 8),
                 spreadRadius: -4,
               ),
             ],
           ),
-          child: Image.asset(
-            'assets/images/logo.png',
-            fit: BoxFit.contain,
-          ),
+          child: Image.asset('assets/images/logo.png', fit: BoxFit.contain),
         ),
         const SizedBox(height: 22),
         Text(
@@ -394,101 +407,6 @@ class _SectionLabel extends StatelessWidget {
 }
 
 // --------------------------------------------------------------------------
-// Phone field
-// --------------------------------------------------------------------------
-
-class _PhoneField extends StatelessWidget {
-  const _PhoneField({
-    required this.controller,
-    required this.focusNode,
-    required this.isDark,
-    required this.hasError,
-    required this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool isDark;
-  final bool hasError;
-  final ValueChanged<String> onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    final borderColor = hasError
-        ? AppColors.warning.withValues(alpha: 0.6)
-        : AppColors.divider(isDark);
-    return Container(
-      height: 54,
-      decoration: BoxDecoration(
-        color: AppColors.cardBg(isDark),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor, width: hasError ? 1.4 : 1),
-      ),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                Text(
-                  '🇮🇳',
-                  style: AppTextStyles.body1(isDark).copyWith(fontSize: 18),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '+91',
-                  style: AppTextStyles.body1(isDark).copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary(isDark),
-                    fontSize: 15,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: 1,
-            height: 24,
-            color: AppColors.divider(isDark),
-          ),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
-              maxLength: 10,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
-              ],
-              onSubmitted: onSubmitted,
-              style: AppTextStyles.body1(isDark).copyWith(
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.4,
-                fontSize: 15,
-              ),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                counterText: '',
-                contentPadding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-                hintText: '98765 43210',
-                hintStyle: AppTextStyles.body1(isDark).copyWith(
-                  color: AppColors.textSecondary(isDark).withValues(alpha: 0.7),
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.3,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// --------------------------------------------------------------------------
 // Password field with show/hide toggle
 // --------------------------------------------------------------------------
 
@@ -502,6 +420,7 @@ class _PasswordField extends StatelessWidget {
     required this.hint,
     required this.onToggleObscure,
     required this.onSubmitted,
+    this.textInputAction = TextInputAction.next,
   });
 
   final TextEditingController controller;
@@ -512,6 +431,7 @@ class _PasswordField extends StatelessWidget {
   final String hint;
   final VoidCallback onToggleObscure;
   final ValueChanged<String> onSubmitted;
+  final TextInputAction textInputAction;
 
   @override
   Widget build(BuildContext context) {
@@ -540,7 +460,11 @@ class _PasswordField extends StatelessWidget {
               controller: controller,
               focusNode: focusNode,
               obscureText: obscure,
-              textInputAction: TextInputAction.next,
+              textInputAction: textInputAction,
+              // A new password: the OS suggests a strong one and saves it.
+              autofillHints: const [AutofillHints.newPassword],
+              autocorrect: false,
+              enableSuggestions: false,
               onSubmitted: onSubmitted,
               style: AppTextStyles.body1(isDark).copyWith(
                 fontWeight: FontWeight.w600,
@@ -624,8 +548,9 @@ class _ContinueButton extends StatelessWidget {
               boxShadow: enabled
                   ? [
                       BoxShadow(
-                        color: AppColors.tealDark
-                            .withValues(alpha: isDark ? 0.30 : 0.22),
+                        color: AppColors.tealDark.withValues(
+                          alpha: isDark ? 0.30 : 0.22,
+                        ),
                         blurRadius: 18,
                         offset: const Offset(0, 8),
                         spreadRadius: -4,
@@ -690,10 +615,9 @@ class _LoginLink extends StatelessWidget {
       children: [
         Text(
           'Already have an account? ',
-          style: AppTextStyles.caption(isDark).copyWith(
-            color: AppColors.textSecondary(isDark),
-            fontSize: 13,
-          ),
+          style: AppTextStyles.caption(
+            isDark,
+          ).copyWith(color: AppColors.textSecondary(isDark), fontSize: 13),
         ),
         InkWell(
           onTap: onTap,
@@ -730,8 +654,7 @@ class _TermsFooterState extends State<_TermsFooter> {
   @override
   void initState() {
     super.initState();
-    _termsTap = TapGestureRecognizer()
-      ..onTap = () => _openExternal(_termsUrl);
+    _termsTap = TapGestureRecognizer()..onTap = () => _openExternal(_termsUrl);
     _privacyTap = TapGestureRecognizer()
       ..onTap = () => _openExternal(_privacyUrl);
   }

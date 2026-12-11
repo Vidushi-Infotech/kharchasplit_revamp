@@ -14,7 +14,8 @@ class ReceiptAmount {
 
   final int paise;
 
-  /// Written with ₹ / Rs / INR in front of it.
+  /// Written with a currency sign or code next to it (₹ / Rs / INR, € /
+  /// EUR, \$, £, kr, zł, …).
   final bool hasCurrency;
 
   /// Written with paise ("450.00"), not just rupees.
@@ -33,19 +34,34 @@ final _time = RegExp(
 final _percent = RegExp(r'\d+(?:\.\d+)?\s*%');
 final _numericDate = RegExp(r'\b\d{1,4}[/\-.]\d{1,2}[/\-.]\d{2,4}\b');
 final _longDigits = RegExp(r'\d{8,}');
+// Signs and codes of the currencies the app is used in (₹ first). Words
+// that also mean something else on a receipt (ALL, KM, TL, Fr) are left out.
+const _currencyMark =
+    r'(?:₹|\brs\b\.?|\binr\b|€|\beur\b|\$|\busd\b|£|\bgbp\b|\bchf\b|'
+    r'\bkr\b\.?|\bsek\b|\bnok\b|\bdkk\b|\bisk\b|zł|\bpln\b|kč|'
+    r'\bczk\b|\bft\b|\bhuf\b|\blei\b|\bron\b|₺|\btry\b|₴|\buah\b|'
+    r'₽|\brub\b|\bdin\b\.?|\brsd\b|\bbam\b|\blek\b|ден|'
+    r'\bmkd\b|\bmdl\b|\bbyn\b)';
 final _currencyBefore = RegExp(
-  r'(?:₹|\brs\b\.?|\binr\b)\s*[:.]?\s*-?\s*$',
+  '$_currencyMark\\s*[:.]?\\s*-?\\s*\$',
   caseSensitive: false,
 );
+// "12,50 €", "45 kr" (written after the amount in much of Europe).
+final _currencyAfter = RegExp('^\\s*$_currencyMark', caseSensitive: false);
+final _currencySign = RegExp('[₹€\$£₺₴₽]');
 final _number = RegExp(r'\d[\d,]*(?:\.\d+)?');
 final _indianGrouping = RegExp(r'^\d{1,2}(?:,\d{2})*,\d{3}$');
 final _westernGrouping = RegExp(r'^\d{1,3}(?:,\d{3})+$');
 final _decimalComma = RegExp(r'^\d+,\d{2}$');
 
 /// OCR clean-up of one line before amounts are read: "1, 234.0O" →
-/// "1,234.00", "Rs.1234/-" → "Rs.1234".
+/// "1,234.00", "Rs.1234/-" → "Rs.1234", European "1.234,56" → "1,234.56".
 String normalizeReceiptLine(String line) {
   return line
+      .replaceAllMapped(
+        RegExp(r'\b(\d{1,3}(?:\.\d{3})+),(\d{2})(?!\d)'),
+        (m) => '${m[1]!.replaceAll('.', ',')}.${m[2]}',
+      )
       .replaceAllMapped(RegExp(r'(?<=\d)[Oo](?=\d|\b)'), (_) => '0')
       .replaceAllMapped(
         RegExp(r'(\d)\s*,\s*(\d{2,3})(?!\d)'),
@@ -70,13 +86,15 @@ List<ReceiptAmount> receiptAmountsIn(String line) {
     final paise = _parsePaise(m[0]!);
     if (paise == null || paise <= 0) continue;
     final before = text.substring(0, m.start);
-    final hasCurrency = _currencyBefore.hasMatch(before);
+    final hasCurrency =
+        _currencyBefore.hasMatch(before) ||
+        _currencyAfter.hasMatch(text.substring(m.end));
     final trimmed = before.trimRight();
     final isNegative =
         trimmed.endsWith('-') ||
         (hasCurrency &&
             RegExp(
-              r'-\s*(?:₹|rs\.?|inr)\s*[:.]?\s*$',
+              '-\\s*$_currencyMark\\s*[:.]?\\s*\$',
               caseSensitive: false,
             ).hasMatch(before));
     out.add(
@@ -125,7 +143,7 @@ bool isAmountOnlyLine(String line) {
   if (receiptAmountsIn(line).length != 1) return false;
   final rest = normalizeReceiptLine(line)
       .toLowerCase()
-      .replaceAll(RegExp(r'\brs\b|\binr\b|₹'), '')
+      .replaceAll(RegExp(_currencyMark, caseSensitive: false), '')
       .replaceAll(RegExp(r'[\d,.\s:\-*=]'), '');
   return rest.isEmpty;
 }
@@ -269,7 +287,7 @@ bool _looksLikeName(String raw) {
   if (_notMerchant.hasMatch(line)) return false;
   if (_addressWord.hasMatch(line)) return false;
   if (RegExp(r'\d').allMatches(line).length >= 3) return false;
-  if (receiptAmountsIn(line).isNotEmpty && RegExp(r'[₹]').hasMatch(line)) {
+  if (receiptAmountsIn(line).isNotEmpty && _currencySign.hasMatch(line)) {
     return false;
   }
   final letters = RegExp(r'[A-Za-z]').allMatches(line).length;

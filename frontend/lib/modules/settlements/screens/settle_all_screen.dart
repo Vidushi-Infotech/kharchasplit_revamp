@@ -14,6 +14,7 @@ import '../state/settle_all_controller.dart';
 import '../widgets/payment_method_selector.dart';
 import '../widgets/settle_all_summary_card.dart';
 import '../widgets/settle_upi_section.dart';
+import '../widgets/settle_link_section.dart';
 
 /// "Settle all balances" with one friend in one currency: every shared
 /// group's balance is settled by one payment of the net (Splitwise style).
@@ -78,8 +79,9 @@ class _SettleAllScreenState extends ConsumerState<SettleAllScreen> {
   Future<void> _recordUpi(
     List<SettleAllLine> shown,
     double paid,
-    String friendName,
-  ) async {
+    String friendName, {
+    SettlementMethod method = SettlementMethod.upi,
+  }) async {
     final notes = _notesController.text.trim();
     final message = await ref
         .read(settleAllControllerProvider(_key).notifier)
@@ -88,6 +90,7 @@ class _SettleAllScreenState extends ConsumerState<SettleAllScreen> {
           paid: paid,
           friendName: friendName,
           notes: notes.isEmpty ? null : notes,
+          method: method,
         );
     if (message == null || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -206,6 +209,18 @@ class _SettleAllScreenState extends ConsumerState<SettleAllScreen> {
                   groupName: AppStrings.settleAllBalances,
                   amountController: _upiAmountController,
                   onConfirmedPaid: () => _recordUpi(lines, total, name),
+                ),
+                SettleLinkSection(
+                  recipientUserId: widget.friendId,
+                  recipientName: name,
+                  currency: widget.currency,
+                  amountController: _upiAmountController,
+                  onConfirmedPaid: () => _recordUpi(
+                    lines,
+                    total,
+                    name,
+                    method: SettlementMethod.other,
+                  ),
                 ),
                 if (state.error != null) ...[
                   Semantics(

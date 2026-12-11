@@ -1,14 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/phone/phone_numbers.dart';
 import 'device_contacts_provider.dart';
 
-/// Last-10-digits of a phone number, used as a match key so that numbers
-/// stored in different formats (+91 98765 43210, 098765 43210, 9876543210)
-/// all collapse to the same key.
-String normalizePhoneKey(String raw) {
-  final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
-  return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
-}
+/// The full international number as digits, used as a match key so that
+/// numbers stored in different formats (+91 98765 43210, 098765 43210,
+/// 9876543210) all collapse to the same key.
+String normalizePhoneKey(String raw) => PhoneNumbers.matchKey(raw);
 
 /// True when a string is essentially just a phone number (digits plus the
 /// usual separators). Used to detect backend "name" values that are really a

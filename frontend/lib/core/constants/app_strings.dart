@@ -31,6 +31,14 @@ abstract final class AppStrings {
   static const youAreAllSettledUp = 'You are all settled up';
   // Lower-case variants for the trailing balance on list rows.
   static const youOweLower = 'you owe';
+  static const owesYouLower = 'owes you';
+  static const pay = 'Pay';
+  static const youGet = 'you get';
+  static String spentTotal(String amount) => '$amount spent';
+  static String membersCount(int n) => '$n ${n == 1 ? 'member' : 'members'}';
+  static const payWho = 'Who do you want to pay?';
+  static const remindWho = 'Who do you want to remind?';
+  static const reminderFailed = 'Could not send the reminder. Try again.';
   static const settledUpLower = 'settled up';
   static const youAreOwedLower = 'you are owed';
   // Trailing label on an expense row (from the viewer's side).
@@ -136,14 +144,12 @@ abstract final class AppStrings {
     String group,
     String name,
     String amount,
-  ) =>
-      '$group: $name owes you $amount';
+  ) => '$group: $name owes you $amount';
   static String totalYouPay(String name, String amount) =>
       'Total you pay $name: $amount';
   static String settleAllExplain(int groups) =>
       'Balances in all $groups groups are settled with one payment.';
-  static String recordAmountPayment(String amount) =>
-      'Record $amount payment';
+  static String recordAmountPayment(String amount) => 'Record $amount payment';
   static const balancesChangedCheckTotal =
       'Balances changed. Check the new total';
   static String settledUpWithName(String name) => 'Settled up with $name';
@@ -190,6 +196,22 @@ abstract final class AppStrings {
   static const simplifyDebtsTurnedOn = 'Simplify group debts turned on';
   static const simplifyDebtsTurnedOff = 'Simplify group debts turned off';
   static const simplified = 'Simplified';
+  static const simplifiedPlan = 'Simplified plan';
+  static const payOneByOne = 'Pay one by one';
+  static const oneByOne = 'One by one';
+  static const payOneByOneHint =
+      'Pay each person what you owe them from the expenses, instead of the '
+      'simplified plan. Nobody ends up paying more in total.';
+  static const nothingOneByOne = "You don't owe anyone here.";
+  static String simplifiedPayCount(int n) => n == 1
+      ? 'To settle up, you only need to make 1 payment.'
+      : 'To settle up, you only need to make $n payments.';
+  static String simplifiedGetCount(int n) =>
+      n == 1 ? '1 person will pay you.' : '$n people will pay you.';
+  static const simplifiedSettled =
+      "You're settled up here. Nothing to pay. 🎉";
+  static const seeEveryonesPlan = "See everyone's plan";
+  static String seeAllPlan(int n) => 'See all $n';
   static const simplifiedBalancesHint =
       'Simplify group debts is on: debts are combined to reduce the number '
       'of payments, so who you pay can differ from the expense log. Nobody '
@@ -463,7 +485,8 @@ abstract final class AppStrings {
       'Find them by phone number to split expenses without a group.';
   static const pickFromContacts = 'Pick from contacts';
   static const findFriend = 'Find';
-  static const enterTenDigitNumber = 'Enter a 10-digit mobile number';
+  static const enterValidNumber =
+      'Enter a valid mobile number for the selected country';
   static const thatIsYourNumber = "That's your own number";
   static const notOnKharchaSplitYet = 'Not on KharchaSplit yet';
   static const notOnKharchaSplitHint =
@@ -568,8 +591,7 @@ abstract final class AppStrings {
   static const repeatDone = 'Done';
   static const repeatEditScopeTitle =
       'Change just this expense, or this and future ones?';
-  static const repeatEditScopeHint =
-      'Expenses already added are not changed.';
+  static const repeatEditScopeHint = 'Expenses already added are not changed.';
   static const repeatJustThisOne = 'Just this one';
   static const repeatThisAndFuture = 'This and future';
   static const repeatFutureUpdated = 'Expense and future repeats updated';
@@ -642,7 +664,8 @@ abstract final class AppStrings {
       : '$n changes haven\'t synced yet and will be lost if you log out.';
   static const syncConflict =
       'Someone changed this expense while you were offline. Open it and edit again.';
-  static const syncExpenseDeleted = 'This expense was deleted, so the change was dropped.';
+  static const syncExpenseDeleted =
+      'This expense was deleted, so the change was dropped.';
   static const syncNotMember = 'You\'re no longer in this group.';
   static const syncGroupArchived = 'This group is archived.';
   static const openExpense = 'Open expense';
@@ -734,6 +757,51 @@ abstract final class AppStrings {
   static const invalidReceipt =
       "This receipt can't be uploaded. Use a photo or PDF under 8 MB.";
   static const currencyTitle = 'Currency';
+
+  // Home currency (Account → Currency, the Groups prompt)
+  static const homeCurrency = 'Currency';
+  static const homeCurrencyHint =
+      'New groups and your personal spending use it. You can change it any time.';
+  static String currencyPrompt(String? country, String currency) =>
+      country == null
+      ? 'Use $currency as your currency?'
+      : 'Looks like you\'re in $country. Use $currency as your currency?';
+  static String currencyKeep(String symbol) => 'Keep $symbol';
+  static String currencyUse(String code) => 'Use $code';
+  static const currencySaveFailed = 'Could not save your currency. Try again.';
+  static String currencySaved(String label) => 'Currency set to $label';
+  static String tripCurrencyHint(String? country, String currency) =>
+      country == null ? 'Use $currency' : 'In $country? Use $currency';
+  static const groupCurrency = 'Currency';
+  static const groupCurrencyPickerHint =
+      'Every amount in this group is in this currency.';
+  static const homeCurrencyPickerHint =
+      'Used as the default for new groups and personal expenses.';
+  static String convertGroupTitle(String to) => 'Change currency to $to?';
+  static String convertGroupBody(String from, String to, String rate) =>
+      'This group already has expenses in $from. Convert every expense and '
+      'payment to $to at today\'s rate ($rate)? Balances stay the same in '
+      'value.';
+  static String convertGroupConfirm(String to) => 'Convert to $to';
+  static String keepGroupCurrency(String from) => 'Keep $from';
+  // PayPal.me / Revolut.me (being paid outside India)
+  static const paymentLinkLabel = 'PAYPAL OR REVOLUT LINK';
+  static const paymentLinkHint = 'paypal.me/yourname';
+  static const paymentLinkHelper =
+      'For groups not in rupees: people who owe you can pay you here.';
+  static String payWithLink(String amount, String service) =>
+      'Pay $amount with $service';
+  static String didLinkPaymentGoThrough(String amount, String name) =>
+      'Did you pay $amount to $name?';
+  static const linkCheckYourApp =
+      'Check your PayPal / Revolut app. We only record it when you say yes.';
+  static const linkPaid = 'Yes, record it';
+  static const linkNotPaid = 'Not yet';
+  static String noPaymentLink(String name) =>
+      '$name hasn\'t added a PayPal or Revolut link. Pay them your usual way, '
+      'then record it here.';
+  static const convertGroupNoRate =
+      'Exchange rates are unavailable right now. Try again later.';
   static const currencyGroupDefault = 'Group currency';
   static const currencyRecent = 'Recent';
   static String currencyTapToChange(String code) =>
@@ -742,6 +810,7 @@ abstract final class AppStrings {
       '≈ $converted at $rateLine ($date)';
   static const fxYourRate = 'your rate';
   static const fxLoading = 'Getting the exchange rate…';
+  static const loadingGroup = 'Loading group…';
   static const fxUnavailable = 'Exchange rate unavailable';
   static const fxEnterRate = 'Enter rate';
   static const fxChangeRate = 'Change';
@@ -762,6 +831,13 @@ abstract final class AppStrings {
   static const createGroupTooltip = 'Create group';
   static const filterGroups = 'Filter groups';
   static const groupsFilterAll = 'All groups';
+  static const filterChipAll = 'All';
+  static const filterChipOutstanding = 'Outstanding';
+  static const filterChipYouOwe = 'You owe';
+  static const filterChipOweYou = 'Owes you';
+  static const youOweOverall = 'You owe overall';
+  static const youAreOwedOverall = 'You are owed overall';
+  static String hiName(String name) => 'Hi, $name 👋';
   static const groupsFilterOutstanding = 'Outstanding balances';
   static const groupsFilterYouOwe = 'Groups you owe';
   static const groupsFilterOweYou = 'Groups that owe you';
@@ -769,6 +845,10 @@ abstract final class AppStrings {
   static String showArchivedGroups(int n) =>
       'Show $n archived ${n == 1 ? 'group' : 'groups'}';
   static const hideArchivedGroups = 'Hide archived groups';
+  static String settledGroupsCount(int n) =>
+      'Settled up · $n ${n == 1 ? 'group' : 'groups'}';
+  static const allGroupsSettled =
+      'All your groups are settled up. Start a new one or open a settled group below.';
   static const groupsFilteredNote = 'Showing only some of your groups';
 
   // Friends tab
@@ -874,8 +954,7 @@ abstract final class AppStrings {
       '$name owes $amount in total';
   static String balanceYouGetBackTotal(String amount) =>
       'You get back $amount in total';
-  static String balanceYouOweTotal(String amount) =>
-      'You owe $amount in total';
+  static String balanceYouOweTotal(String amount) => 'You owe $amount in total';
   static String balanceIsSettled(String name) => '$name is settled up';
   static String balanceOwesTo(String from, String amount, String to) =>
       '$from owes $amount to $to';
@@ -890,6 +969,7 @@ abstract final class AppStrings {
   // Group settings screen
   static const groupMembers = 'Group members';
   static const addPeopleToGroup = 'Add people to group';
+  static const add = 'Add';
   static const advancedSettings = 'Advanced settings';
   static const editGroupDetails = 'Edit group';
   static const editGroupHint = 'Name and cover photo';
@@ -983,16 +1063,18 @@ abstract final class AppStrings {
       "You don't share any groups with this person yet.";
   static const paymentAmountLabel = 'Amount paid';
   static const choosePayer = 'Choose payer';
-  static const paymentDateToday =
-      "Payments are recorded with today's date.";
+  static const paymentDateToday = "Payments are recorded with today's date.";
 
   // ── Friend detail redesign ──
   static String friendOverallOwesYou(String name, String amount) =>
       '$name owes you $amount overall';
   static String friendOverallYouOwe(String name, String amount) =>
       'You owe $name $amount overall';
-  static String friendInGroupOwesYou(String group, String name, String amount) =>
-      'In $group, $name owes you $amount';
+  static String friendInGroupOwesYou(
+    String group,
+    String name,
+    String amount,
+  ) => 'In $group, $name owes you $amount';
   static String friendInGroupYouOwe(String group, String name, String amount) =>
       'In $group, you owe $name $amount';
   static const friendNonGroupLower = 'non-group expenses';
@@ -1066,7 +1148,7 @@ abstract final class AppStrings {
   static const contactsPickOne = 'Pick a contact';
   static const contactsAllowAllInSettings = 'Allow all contacts in Settings';
   static const contactsOrTypeNumber =
-      'You can also type a 10-digit number in the search box above.';
+      'You can also type a phone number in the search box above.';
   static String contactPicked(String name) => 'Added $name';
   static const contactHasNoNumber = 'That contact has no phone number';
 }

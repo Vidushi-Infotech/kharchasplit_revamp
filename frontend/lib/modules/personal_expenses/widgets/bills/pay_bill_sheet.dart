@@ -13,6 +13,8 @@ import '../../state/personal_bills_provider.dart';
 import '../../state/wallet_provider.dart';
 import '../account_style.dart';
 import 'bill_style.dart';
+import '../../../../core/utils/decimal_comma_formatter.dart';
+import '../../../../core/currency/currency_icon.dart';
 
 /// Pay a bill: confirm the amount (it can differ, e.g. this month's
 /// electricity) and the account, or skip this due date.
@@ -143,8 +145,9 @@ class _PayBillSheetState extends ConsumerState<PayBillSheet> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              prefixIcon: Icons.currency_rupee_rounded,
+              prefixIcon: currencyIcon(),
               inputFormatters: [
+                const DecimalCommaFormatter(),
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
               validator: (v) {

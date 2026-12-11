@@ -6,6 +6,7 @@ import '../../../data/personal_expenses/personal_expenses_repository.dart';
 import '../../../models/personal_expense_model.dart';
 import '../../auth/state/auth_provider.dart';
 import 'wallet_provider.dart';
+import '../../../core/currency/app_currency.dart';
 
 final personalExpensesProvider =
     AsyncNotifierProvider<PersonalExpensesNotifier, List<PersonalExpenseModel>>(
@@ -40,7 +41,8 @@ class PersonalExpensesNotifier
   Future<PersonalExpenseModel> addExpense({
     required String description,
     required double amount,
-    String currency = 'INR',
+    // Null: the user's home currency.
+    String? currency,
     String? category,
     String? notes,
     DateTime? expenseDate,
@@ -54,7 +56,7 @@ class PersonalExpensesNotifier
           accountId: accountId,
           description: description,
           amount: amount,
-          currency: currency,
+          currency: currency ?? AppCurrency.home,
           category: category,
           notes: notes,
           expenseDate: expenseDate,

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/phone/phone_numbers.dart';
 import '../../core/network/api_client.dart';
 import '../../modules/groups/state/registered_users_provider.dart';
 
@@ -28,6 +29,7 @@ class PhoneLookupResult {
   final String id;
   final String name;
   final String? avatarUrl;
+
   /// Last 4 digits of the user's phone — used only for visual confirmation
   /// ("did I type the right number?") since the caller already knows the
   /// full number they searched.
@@ -39,20 +41,28 @@ class UsersRepository {
   UsersRepository(this._client);
   final ApiClient _client;
 
-  /// Returns the set of phone numbers (in the **normalized** 10-digit form)
+  /// Returns the set of phone numbers (as [normalizePhone] match keys)
   /// that the backend already has registered users for.
   ///
-  /// The backend accepts arbitrary phone formats; we normalize the response
-  /// so the contacts UI can match against device-contact numbers directly.
+  /// Numbers go out in E.164 (a contact saved as "0151 23456789" is in the
+  /// user's own country; the server would read a bare number as Indian),
+  /// and the response is normalized so the contacts UI can match against
+  /// device-contact numbers directly.
   Future<Set<String>> checkRegistration(List<String> phoneNumbers) async {
     if (phoneNumbers.isEmpty) return const {};
     final res = await _client.dio.post(
       '/users/check-registration',
-      data: {'phoneNumbers': phoneNumbers},
+      data: {
+        'phoneNumbers': phoneNumbers
+            .map(PhoneNumbers.normalize)
+            .toSet()
+            .toList(),
+      },
     );
     final body = res.data;
     if (body is! Map || body['success'] != true) {
-      final msg = (body is Map ? body['error'] : null)?.toString() ??
+      final msg =
+          (body is Map ? body['error'] : null)?.toString() ??
           'Request failed (status ${res.statusCode})';
       throw UsersApiException(msg, statusCode: res.statusCode);
     }
@@ -81,7 +91,7 @@ class UsersRepository {
     try {
       final res = await _client.dio.get(
         '/users/lookup-by-phone',
-        queryParameters: {'phone': phone},
+        queryParameters: {'phone': PhoneNumbers.normalize(phone)},
       );
       // 4xx arrive as responses (client validateStatus < 500), so the
       // "no such user" 404 must be handled here — the DioException branch
@@ -89,7 +99,8 @@ class UsersRepository {
       if (res.statusCode == 404) return null;
       final body = res.data;
       if (body is! Map || body['success'] != true) {
-        final msg = (body is Map ? body['error'] : null)?.toString() ??
+        final msg =
+            (body is Map ? body['error'] : null)?.toString() ??
             'Request failed (status ${res.statusCode})';
         throw UsersApiException(msg, statusCode: res.statusCode);
       }
@@ -106,7 +117,8 @@ class UsersRepository {
       final status = e.response?.statusCode;
       if (status == 404) return null;
       final body = e.response?.data;
-      final msg = (body is Map ? body['error'] : null)?.toString() ??
+      final msg =
+          (body is Map ? body['error'] : null)?.toString() ??
           e.message ??
           'Lookup failed';
       throw UsersApiException(msg, statusCode: status);
@@ -119,8 +131,7 @@ extension EmailVerificationApi on UsersRepository {
   /// Asks the backend to email a code to the user's own address. Throws
   /// [UsersApiException] with `statusCode == 429` on the resend cooldown.
   Future<void> requestEmailVerification(String userId) async {
-    final res =
-        await _client.dio.post('/users/$userId/email/verify/request');
+    final res = await _client.dio.post('/users/$userId/email/verify/request');
     _ensureEnvelope(res);
   }
 
@@ -142,7 +153,8 @@ extension EmailVerificationApi on UsersRepository {
   Map<String, dynamic> _ensureEnvelope(Response res) {
     final body = res.data;
     if (body is! Map || body['success'] != true) {
-      final msg = (body is Map ? body['error'] : null)?.toString() ??
+      final msg =
+          (body is Map ? body['error'] : null)?.toString() ??
           'Request failed (status ${res.statusCode})';
       throw UsersApiException(msg, statusCode: res.statusCode);
     }
@@ -158,6 +170,8 @@ class PaymentInfo {
     required this.hasUpiId,
     required this.upiId,
     required this.owedAmount,
+    this.hasPaymentLink = false,
+    this.paymentLink,
   });
 
   final String userId;
@@ -169,6 +183,10 @@ class PaymentInfo {
   final String? upiId;
   final double owedAmount;
 
+  /// PayPal.me / Revolut.me (groups outside rupees); same rule as [upiId].
+  final bool hasPaymentLink;
+  final String? paymentLink;
+
   factory PaymentInfo.fromJson(Map<String, dynamic> json) {
     final upi = json['upiId']?.toString().trim();
     return PaymentInfo(
@@ -177,6 +195,10 @@ class PaymentInfo {
       hasUpiId: json['hasUpiId'] == true,
       upiId: upi == null || upi.isEmpty ? null : upi,
       owedAmount: (json['owedAmount'] as num?)?.toDouble() ?? 0,
+      hasPaymentLink: json['hasPaymentLink'] == true,
+      paymentLink: (json['paymentLink'] as String?)?.trim().isEmpty ?? true
+          ? null
+          : (json['paymentLink'] as String).trim(),
     );
   }
 }
@@ -190,6 +212,16 @@ extension UpiApi on UsersRepository {
     final res = await _client.dio.put(
       '/users/$userId',
       data: {'upiId': (upiId == null || upiId.isEmpty) ? null : upiId},
+    );
+    _ensureEnvelope(res);
+  }
+
+  /// Sets (or with null / "" clears) the caller's PayPal.me / Revolut.me
+  /// link. The server checks and normalises it.
+  Future<void> updatePaymentLink(String userId, String? link) async {
+    final res = await _client.dio.put(
+      '/users/$userId',
+      data: {'paymentLink': (link == null || link.isEmpty) ? null : link},
     );
     _ensureEnvelope(res);
   }

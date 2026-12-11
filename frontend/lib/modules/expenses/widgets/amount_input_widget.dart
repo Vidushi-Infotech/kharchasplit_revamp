@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
 
 class AmountInputWidget extends StatefulWidget {
   final double amount;
@@ -123,6 +124,7 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
                   decimal: true,
                 ),
                 inputFormatters: [
+                  const DecimalCommaFormatter(),
                   FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
                 ],
                 style: big,
@@ -156,10 +158,9 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
             padding: const EdgeInsets.only(left: 58, top: 4),
             child: Text(
               AppStrings.amountMustBePositive,
-              style: AppTextStyles.caption(isDark).copyWith(
-                color: errorColor,
-                fontWeight: FontWeight.w600,
-              ),
+              style: AppTextStyles.caption(
+                isDark,
+              ).copyWith(color: errorColor, fontWeight: FontWeight.w600),
             ),
           ),
       ],

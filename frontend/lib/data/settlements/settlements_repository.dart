@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../models/settlement_model.dart';
+import '../expenses/expenses_repository.dart' show normalizeCurrencyCode;
 
 class SettlementsApiException implements Exception {
   SettlementsApiException(this.message, {this.statusCode});
@@ -131,7 +132,7 @@ class SettlementsRepository {
         'fromUserId': fromUserId,
         'toUserId': toUserId,
         'amount': amount,
-        'currency': currency,
+        'currency': normalizeCurrencyCode(currency),
         if (notes != null && notes.isNotEmpty) 'notes': notes,
         if (method != null) 'method': method.apiValue,
       },
@@ -156,7 +157,7 @@ class SettlementsRepository {
       '/settlements/settle-all',
       data: {
         'friendId': friendId,
-        'currency': currency,
+        'currency': normalizeCurrencyCode(currency),
         'expected': [
           for (final l in expected) {'groupId': l.groupId, 'amount': l.amount},
         ],

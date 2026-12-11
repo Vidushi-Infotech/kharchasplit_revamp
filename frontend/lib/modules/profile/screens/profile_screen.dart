@@ -23,14 +23,8 @@ import '../widgets/email_verify_sheet.dart';
 import '../widgets/export_my_expenses_action.dart';
 import '../widgets/help_support_sheet.dart';
 import '../widgets/logout_sheet.dart';
+import '../state/currency_setup_provider.dart';
 import '../widgets/upi_id_row.dart';
-
-/// Default-currency preference row on the profile screen. Hidden until the
-/// preference is actually honoured by the create-group / add-expense flows;
-/// today it saves to the backend but nothing reads it, so showing it would
-/// mislead. Flip the flag to bring the row back — the picker and update
-/// path still work.
-const bool _kShowDefaultCurrency = false;
 
 /// Account tab, Splitwise-style: a flat header (avatar, name, email,
 /// phone), then flat sections — Preferences, Tools, Feedback — and Log out
@@ -148,9 +142,12 @@ class _AccountList extends ConsumerWidget {
             label: AppStrings.security,
             onTap: () => context.pushNamed('security'),
           ),
-          UpiIdRow(upiId: user?.upiId),
-          if (_kShowDefaultCurrency)
-            _DefaultCurrencyRow(current: user?.preferredCurrency),
+          // UPI is Indian: shown to rupee users, or anyone who already
+          // saved an ID.
+          if ((user?.preferredCurrency ?? 'INR') == 'INR' ||
+              (user?.upiId?.isNotEmpty ?? false))
+            UpiIdRow(upiId: user?.upiId),
+          _DefaultCurrencyRow(current: user?.preferredCurrency),
           const AccountThemeRow(showDivider: false),
           const MonthSectionHeader(AppStrings.tools),
           AccountRow(
@@ -208,7 +205,7 @@ class _AccountList extends ConsumerWidget {
   }
 }
 
-/// Hidden behind [_kShowDefaultCurrency].
+/// The user's home currency: new groups and personal spending use it.
 class _DefaultCurrencyRow extends ConsumerWidget {
   const _DefaultCurrencyRow({required this.current});
 
@@ -219,23 +216,23 @@ class _DefaultCurrencyRow extends ConsumerWidget {
     final code = current ?? 'INR';
     return AccountRow(
       icon: Icons.currency_exchange_rounded,
-      label: 'Default currency',
+      label: AppStrings.homeCurrency,
       value: DefaultCurrencyPicker.labelFor(code),
       onTap: () => DefaultCurrencyPicker.show(
         context,
         current: code,
         onSelected: (picked) async {
           final messenger = ScaffoldMessenger.of(context);
-          final ok = await ref
-              .read(authProvider.notifier)
-              .updateProfile(preferredCurrency: picked);
+          final ok = await ref.read(currencySetupProvider).pick(picked);
           if (!context.mounted) return;
           messenger.showSnackBar(
             SnackBar(
               content: Text(
                 ok
-                    ? 'Default currency updated to ${DefaultCurrencyPicker.labelFor(picked)}'
-                    : 'Could not update currency',
+                    ? AppStrings.currencySaved(
+                        DefaultCurrencyPicker.labelFor(picked),
+                      )
+                    : AppStrings.currencySaveFailed,
               ),
               backgroundColor: ok ? null : AppColors.warning,
               behavior: SnackBarBehavior.floating,

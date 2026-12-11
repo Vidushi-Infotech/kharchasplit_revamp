@@ -19,6 +19,7 @@ import { startEmailVerifyReminderScheduler } from './jobs/emailVerifyReminderJob
 import { startEmailOutboxWorker } from './services/emailOutbox.js';
 import { startSettlementReminderScheduler } from './jobs/settlementReminderJob.js';
 import { startWeeklySummaryScheduler } from './jobs/weeklySummaryJob.js';
+import { startMonthlySummaryScheduler } from './jobs/monthlySummaryJob.js';
 import { startRecurringExpenseScheduler } from './jobs/recurringExpenseJob.js';
 import { startBillReminderScheduler } from './jobs/billReminderJob.js';
 
@@ -289,6 +290,8 @@ const startServer = async () => {
     // Daily automatic settle-up reminders + Monday weekly summary (opt-in).
     startSettlementReminderScheduler();
     startWeeklySummaryScheduler();
+    // 1st of the month: last month's summary email with an .xlsx (on by default).
+    startMonthlySummaryScheduler();
     // Daily: creates due recurring expenses.
     startRecurringExpenseScheduler();
     // Daily: "bill due" pushes for Personal mode bills.

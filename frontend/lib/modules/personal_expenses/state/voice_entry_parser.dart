@@ -68,6 +68,9 @@ abstract final class VoiceEntryParser {
   static String _normalize(String s) => s
       .toLowerCase()
       .replaceAll('₹', ' rupees ')
+      .replaceAll('€', ' euros ')
+      .replaceAll('\$', ' dollars ')
+      .replaceAll('£', ' pounds ')
       .replaceAllMapped(RegExp(r'(\d),(\d)'), (m) => '${m[1]}${m[2]}')
       .replaceAllMapped(RegExp(r'(\d)(k)\b'), (m) => '${m[1]} k')
       .replaceAll(RegExp(r'[^a-z0-9.\s]'), ' ')
@@ -165,7 +168,15 @@ abstract final class VoiceEntryParser {
     'crore': 10000000,
   };
 
-  static const _currency = ['rupees', 'rupee', 'rupaye', 'rupay', 'inr'];
+  /// Currency words next to the amount (the entry is saved in the user's
+  /// home currency whichever is said).
+  static const _currency = [
+    'rupees', 'rupee', 'rupaye', 'rupay', 'inr', //
+    'euros', 'euro', 'eur', 'dollars', 'dollar', 'bucks', 'usd', 'pounds',
+    'pound', 'quid', 'gbp', 'francs', 'franc', 'chf', 'kronor', 'kroner',
+    'krona', 'krone', 'kr', 'zloty', 'zlotys', 'forint', 'lei', 'leu',
+    'lira', 'dinars', 'dinar', 'hryvnia', 'rubles', 'roubles', 'ruble',
+  ];
 
   /// The amount and the exact text it was read from. Digits with an
   /// optional scale ("1.5 k", "2 lakh") or number words; the one next to

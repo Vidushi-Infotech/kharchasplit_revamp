@@ -1,8 +1,9 @@
 import { query } from '../config/database.js';
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.js';
+import { generateAccessToken, generateRefreshToken, verifyRefreshToken, refreshExpiresAt } from '../utils/jwt.js';
 import { generateOTP, getOTPExpiry } from '../utils/otp.js';
 import Group from '../models/Group.js';
 import User from '../models/User.js';
+import { phoneKey, toE164 } from '../utils/phone.js';
 import EmailService from '../services/emailService.js';
 import { NotificationService } from '../services/notificationService.js';
 
@@ -37,8 +38,7 @@ async function issueTokens(userId, req) {
   const accessToken = generateAccessToken(userId);
   const refreshToken = generateRefreshToken(userId);
 
-  const refreshExpiresAt = new Date();
-  refreshExpiresAt.setDate(refreshExpiresAt.getDate() + 30);
+  const expiresAt = refreshExpiresAt();
 
   const device = extractDeviceInfo(req);
   await query(
@@ -50,7 +50,7 @@ async function issueTokens(userId, req) {
     [
       userId,
       refreshToken,
-      refreshExpiresAt,
+      expiresAt,
       device.deviceName,
       device.platform,
       device.osVersion,
@@ -117,7 +117,9 @@ function userPayload(row) {
  */
 const register = async (req, res, next) => {
   try {
-    const { phoneNumber, password, confirmPassword } = req.body;
+    const { password, confirmPassword } = req.body;
+    // Saved in E.164 whatever the format sent (older apps send 10 digits).
+    const phoneNumber = toE164(req.body.phoneNumber);
 
     if (password !== confirmPassword) {
       return res.status(400).json({
@@ -130,8 +132,8 @@ const register = async (req, res, next) => {
 
     // Check for existing row (placeholder OR real) on this phone.
     const existing = await query(
-      'SELECT id, is_placeholder FROM users WHERE phone_number = $1 AND deleted_at IS NULL',
-      [phoneNumber],
+      'SELECT id, is_placeholder FROM users WHERE phone_key(phone_number) = $1 AND deleted_at IS NULL',
+      [phoneKey(phoneNumber)],
     );
 
     let user;
@@ -477,9 +479,10 @@ const refreshAccessToken = async (req, res, next) => {
       });
     }
 
+    // Sliding session: used now, so it lasts another REFRESH_IDLE_DAYS.
     await query(
-      'UPDATE refresh_tokens SET last_used_at = NOW() WHERE token = $1',
-      [refreshToken],
+      'UPDATE refresh_tokens SET last_used_at = NOW(), expires_at = $2 WHERE token = $1',
+      [refreshToken, refreshExpiresAt()],
     );
 
     const accessToken = generateAccessToken(decoded.userId);

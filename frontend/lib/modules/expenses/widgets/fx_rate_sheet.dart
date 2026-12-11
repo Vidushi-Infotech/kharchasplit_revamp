@@ -6,6 +6,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import 'add_expense_sheet_header.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
 
 /// "Enter rate" sheet, offered when no exchange rate could be looked up
 /// (503 FX_UNAVAILABLE): 1 [from] in [to]. Resolves to the rate, or null
@@ -95,6 +96,7 @@ class _FxRateBodyState extends State<_FxRateBody> {
                         decimal: true,
                       ),
                       inputFormatters: [
+                        const DecimalCommaFormatter(),
                         FilteringTextInputFormatter.allow(
                           RegExp(r'^\d*\.?\d{0,6}'),
                         ),

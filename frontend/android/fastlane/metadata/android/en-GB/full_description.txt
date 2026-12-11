@@ -1,0 +1,36 @@
+KharchaSplit is the simple way to split bills with friends and keep track of your own money. Trips, flatshares, dinners, holidays: add what was spent and the app works out who owes whom.
+
+SPLIT EXPENSES WITH FRIENDS
+• Split equally, by exact amounts, by percentage or by shares
+• More than one person paid? Add every payer
+• Scan a receipt and the total is filled in for you
+• Rent, bills and subscriptions repeat automatically
+• Simplify debts: fewer payments to settle the whole group
+
+ANY CURRENCY
+• Your currency is set from your country: euro, pound, franc, krona, złoty and 38 currencies in all
+• Each group has its own currency; an expense in another one is converted at the day's exchange rate
+• Change a group's currency later and every amount is converted for you
+• Totals across all your groups in your own currency
+
+SETTLE UP
+• Add your PayPal.me or Revolut.me link and friends can pay you in a tap
+• Record cash or bank transfers; balances update for everyone instantly
+• Settle everything with a friend at once
+
+INVITE ANYONE
+Add friends from your contacts, with phone numbers from any country. Not on KharchaSplit yet? Invite them on WhatsApp; their share is waiting when they join.
+
+PERSONAL MODE
+Track your own spending and income, set monthly budgets, manage cash, bank and card accounts, and get a reminder before a bill is due.
+
+ALSO
+• Clear balances: green for money you get, red for money you owe
+• Notifications when friends add expenses or pay you
+• Reports and CSV export
+• Dark mode
+• Phone, tablet and web, synced across your devices
+
+The app is in English.
+
+Questions or ideas? Write to support@kharchasplit.com

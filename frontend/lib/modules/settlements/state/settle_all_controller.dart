@@ -142,12 +142,10 @@ class SettleAllController extends Notifier<SettleAllState> {
     required double paid,
     required String friendName,
     String? notes,
+    // Paid by UPI, or by a PayPal / Revolut link (`other`).
+    SettlementMethod method = SettlementMethod.upi,
   }) async {
-    if (await submit(
-      shown: shown,
-      method: SettlementMethod.upi,
-      notes: notes,
-    )) {
+    if (await submit(shown: shown, method: method, notes: notes)) {
       return AppStrings.settledUpWithName(friendName);
     }
     if (!state.balancesChanged) return null;
@@ -168,7 +166,7 @@ class SettleAllController extends Notifier<SettleAllState> {
             amount: paid,
             currency: key.currency,
             notes: notes,
-            method: SettlementMethod.upi,
+            method: method,
           );
     } catch (e) {
       state = SettleAllState(

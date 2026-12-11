@@ -24,6 +24,20 @@ class UserModel extends Equatable {
   /// GET /users/:id/payment-info.
   final String? upiId;
 
+  /// The user's PayPal.me / Revolut.me link, to be paid outside India
+  /// (signed-in user only, like [upiId]).
+  final String? paymentLink;
+
+  /// The country the home currency was set from ("DE"); null until set.
+  final String? countryCode;
+
+  /// How [preferredCurrency] was set: 'default' (never: INR), 'auto'
+  /// (detected and confirmed) or 'manual' (picked by the user).
+  final String currencySource;
+
+  /// IANA time zone last reported by the phone ("Europe/Berlin").
+  final String? timezone;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -37,6 +51,10 @@ class UserModel extends Equatable {
     this.isPlaceholder = false,
     this.emailVerifiedAt,
     this.upiId,
+    this.paymentLink,
+    this.countryCode,
+    this.currencySource = 'default',
+    this.timezone,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -65,6 +83,12 @@ class UserModel extends Equatable {
       isPlaceholder:
           (json['isPlaceholder'] ?? json['is_placeholder'] ?? false) as bool,
       upiId: (json['upiId'] ?? json['upi_id']) as String?,
+      paymentLink: (json['paymentLink'] ?? json['payment_link']) as String?,
+      countryCode: (json['countryCode'] ?? json['country_code']) as String?,
+      currencySource:
+          (json['currencySource'] ?? json['currency_source'] ?? 'default')
+              as String,
+      timezone: json['timezone'] as String?,
     );
   }
 
@@ -82,6 +106,10 @@ class UserModel extends Equatable {
     if (emailVerifiedAt != null)
       'emailVerifiedAt': emailVerifiedAt!.toIso8601String(),
     if (upiId != null) 'upiId': upiId,
+    if (paymentLink != null) 'paymentLink': paymentLink,
+    if (countryCode != null) 'countryCode': countryCode,
+    'currencySource': currencySource,
+    if (timezone != null) 'timezone': timezone,
   };
 
   UserModel copyWith({
@@ -98,6 +126,10 @@ class UserModel extends Equatable {
     DateTime? emailVerifiedAt,
     String? upiId,
     bool clearUpiId = false,
+    String? paymentLink,
+    String? countryCode,
+    String? currencySource,
+    String? timezone,
   }) {
     return UserModel(
       emailVerifiedAt: emailVerifiedAt ?? this.emailVerifiedAt,
@@ -112,6 +144,10 @@ class UserModel extends Equatable {
       createdAt: createdAt ?? this.createdAt,
       isPlaceholder: isPlaceholder ?? this.isPlaceholder,
       upiId: clearUpiId ? null : (upiId ?? this.upiId),
+      paymentLink: paymentLink ?? this.paymentLink,
+      countryCode: countryCode ?? this.countryCode,
+      currencySource: currencySource ?? this.currencySource,
+      timezone: timezone ?? this.timezone,
     );
   }
 
@@ -129,5 +165,9 @@ class UserModel extends Equatable {
     emailVerifiedAt,
     isPlaceholder,
     upiId,
+    paymentLink,
+    countryCode,
+    currencySource,
+    timezone,
   ];
 }

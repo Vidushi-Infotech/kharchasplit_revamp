@@ -9,6 +9,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../models/wallet_source_model.dart';
 import '../state/voice_entry_controller.dart';
 import '../state/voice_entry_parser.dart';
+import '../../../core/currency/currency_icon.dart';
 
 /// "Say it": listens, shows what was heard and what it understood
 /// (amount, expense or income, category, day, account), and hands that to
@@ -249,10 +250,7 @@ class _Understood extends StatelessWidget {
     final account = accounts.where((a) => a.id == draft.accountId).firstOrNull;
     final items = <(IconData, String)>[
       if (draft.amount != null)
-        (
-          Icons.currency_rupee_rounded,
-          CurrencyFormatter.format(draft.amount!, currency: '₹'),
-        ),
+        (currencyIcon(), CurrencyFormatter.format(draft.amount!)),
       (
         draft.isIncome
             ? Icons.arrow_downward_rounded

@@ -6,13 +6,15 @@ import '../text/currency_text.dart';
 /// Compact hero balance card with a teal gradient and inline status.
 class BalanceCard extends StatelessWidget {
   final double totalBalance;
-  final String currency;
+
+  /// ISO code or symbol; null = the user's home currency.
+  final String? currency;
   final VoidCallback? onTap;
 
   const BalanceCard({
     super.key,
     required this.totalBalance,
-    this.currency = '₹',
+    this.currency,
     this.onTap,
   });
 
@@ -32,10 +34,7 @@ class BalanceCard extends StatelessWidget {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  AppColors.tealLight,
-                  AppColors.tealDark,
-                ],
+                colors: [AppColors.tealLight, AppColors.tealDark],
               ),
               boxShadow: [
                 BoxShadow(

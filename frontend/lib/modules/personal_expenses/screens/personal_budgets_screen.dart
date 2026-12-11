@@ -230,9 +230,7 @@ class _SetBudgetChip extends StatelessWidget {
       label: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${cat.name} · ${CurrencyFormatter.format(spent, currency: '₹')}',
-          ),
+          Text('${cat.name} · ${CurrencyFormatter.format(spent)}'),
           const SizedBox(width: 6),
           const Icon(Icons.add_rounded, size: 16, color: AppColors.brand),
         ],

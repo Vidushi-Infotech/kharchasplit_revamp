@@ -1,0 +1,36 @@
+O KharchaSplit é a forma simples de dividir despesas com amigos e controlar o seu próprio dinheiro. Viagens, casa partilhada, jantares, férias: adicione o que foi pago e a app calcula quem deve quanto a quem.
+
+DIVIDA DESPESAS COM AMIGOS
+• Em partes iguais, por valores exatos, por percentagem ou por partes
+• Pagaram várias pessoas? Adicione cada pagador
+• Digitalize um talão e o total é preenchido por si
+• Renda, contas e subscrições repetem-se automaticamente
+• Simplificar dívidas: menos pagamentos para acertar o grupo
+
+QUALQUER MOEDA
+• A sua moeda é definida pelo seu país: euro, libra, franco, coroa, złoty e 38 moedas no total
+• Cada grupo tem a sua moeda; uma despesa noutra moeda é convertida ao câmbio do dia
+• Alterou a moeda de um grupo? Todos os valores são convertidos por si
+• Totais de todos os seus grupos na sua moeda
+
+ACERTAR CONTAS
+• Adicione o seu link PayPal.me ou Revolut.me e os amigos pagam-lhe com um toque
+• Registe pagamentos em dinheiro ou transferência; os saldos atualizam-se para todos
+• Acerte tudo com um amigo de uma só vez
+
+CONVIDE QUEM QUISER
+Adicione amigos a partir dos contactos, com números de qualquer país. Ainda não usam o KharchaSplit? Convide-os pelo WhatsApp; a parte deles fica à espera.
+
+MODO PESSOAL
+Registe as suas despesas e receitas, defina orçamentos mensais, gira dinheiro, contas bancárias e cartões e receba um lembrete antes de uma conta vencer.
+
+E AINDA
+• Saldos claros: verde para o que recebe, vermelho para o que deve
+• Notificações quando os amigos adicionam despesas ou lhe pagam
+• Relatórios e exportação CSV
+• Modo escuro
+• Telemóvel, tablet e web, sincronizados em todos os dispositivos
+
+A app está em inglês.
+
+Dúvidas ou ideias? Escreva para support@kharchasplit.com

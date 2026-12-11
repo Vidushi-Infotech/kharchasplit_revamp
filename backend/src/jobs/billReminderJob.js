@@ -5,6 +5,7 @@ import { isFeatureEnabled } from '../utils/appVersion.js';
 import { needsReminder } from '../utils/personalBills.js';
 import { todayIST } from '../utils/recurrence.js';
 import { logger } from '../utils/logger.js';
+import { formatMoney } from '../utils/currency.js';
 
 /** "today", "tomorrow", "on 2 Nov", "since 28 Oct" (overdue). */
 export function dueWhen(nextDue, daysLeft) {
@@ -32,7 +33,8 @@ export async function runBillReminders(today = todayIST()) {
       await NotificationService.sendToUser(bill.userId, 'PERSONAL_BILL_DUE', {
         billId: bill.id,
         name: bill.name,
-        amount: bill.amount.toLocaleString('en-IN'),
+        // "₹1,200.00" / "€45.00": the push text shows it as it is.
+        amount: formatMoney(bill.amount, row.money_currency),
         when: dueWhen(bill.nextDue, bill.daysLeft),
         overdue: bill.status === 'overdue' ? 'true' : 'false',
       });

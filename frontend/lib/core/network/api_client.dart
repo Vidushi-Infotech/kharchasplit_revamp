@@ -27,6 +27,22 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   return client;
 });
 
+/// How a token refresh went.
+enum RefreshResult {
+  ok,
+
+  /// The server refused the refresh token: the session is over.
+  rejected,
+
+  /// No answer (network, timeout) or a server error: try again later.
+  failed,
+}
+
+/// Whether a /auth/refresh status means the session is over (the server
+/// looked at the token and said no), rather than a failure to ask.
+bool refreshRejected(int? status) =>
+    status == 400 || status == 401 || status == 403;
+
 class ApiClient {
   ApiClient(this.tokens, this._connectivity) {
     dio = Dio(_baseOptions());
@@ -107,16 +123,16 @@ class ApiClient {
   late final Dio dio;
   final TokenStorage tokens;
   final _unauthorizedController = StreamController<void>.broadcast();
-  Completer<bool>? _refreshing;
+  Completer<RefreshResult>? _refreshing;
 
   Stream<void> get onUnauthorized => _unauthorizedController.stream;
 
-  Future<bool> refreshAccessToken() {
+  Future<RefreshResult> refreshAccessToken() {
     if (_refreshing != null) return _refreshing!.future;
-    final completer = Completer<bool>();
+    final completer = Completer<RefreshResult>();
     _refreshing = completer;
-    _doRefresh().then((ok) {
-      completer.complete(ok);
+    _doRefresh().then((result) {
+      completer.complete(result);
     }).whenComplete(() {
       _refreshing = null;
     });
@@ -127,10 +143,16 @@ class ApiClient {
   /// from this future's value, so an uncaught error (e.g. secure storage
   /// failing) would leave every request that is waiting on the refresh
   /// hanging forever.
-  Future<bool> _doRefresh() async {
+  ///
+  /// Only the server saying no to the refresh token ([RefreshResult.rejected]:
+  /// signed out elsewhere, removed in Sessions, unused for a year) ends
+  /// the session. A slow or missing network, a timeout or a server error
+  /// is [RefreshResult.failed]: the session stays and the next request
+  /// tries again — it used to sign people out.
+  Future<RefreshResult> _doRefresh() async {
     try {
       final refreshToken = await tokens.readRefreshToken();
-      if (refreshToken == null) return false;
+      if (refreshToken == null) return RefreshResult.rejected;
       // Bare client on purpose (no auth / retry interceptors — a refresh
       // must not recurse into itself), but with the same timeouts as the
       // main client so it can't hang either.
@@ -140,14 +162,18 @@ class ApiClient {
       );
       final data = res.data is Map ? res.data['data'] as Map? : null;
       final newAccess = data?['accessToken'] as String?;
-      if (newAccess == null) return false;
-      await tokens.saveTokens(
-        accessToken: newAccess,
-        refreshToken: refreshToken,
-      );
-      return true;
+      if (newAccess != null) {
+        await tokens.saveTokens(
+          accessToken: newAccess,
+          refreshToken: refreshToken,
+        );
+        return RefreshResult.ok;
+      }
+      return refreshRejected(res.statusCode)
+          ? RefreshResult.rejected
+          : RefreshResult.failed;
     } catch (_) {
-      return false;
+      return RefreshResult.failed;
     }
   }
 
@@ -181,8 +207,8 @@ class _AuthInterceptor extends Interceptor {
     if (response.statusCode == 401 &&
         !response.requestOptions.path.contains('/auth/refresh') &&
         response.requestOptions.extra['_retried'] != true) {
-      final ok = await client.refreshAccessToken();
-      if (ok) {
+      final result = await client.refreshAccessToken();
+      if (result == RefreshResult.ok) {
         response.requestOptions.extra['_retried'] = true;
         try {
           final retry = await client.dio.fetch(response.requestOptions);
@@ -191,8 +217,12 @@ class _AuthInterceptor extends Interceptor {
           return handler.reject(e);
         }
       }
-      await client.tokens.clear();
-      client._unauthorizedController.add(null);
+      // Signed out only when the server refused the session; a failed
+      // refresh (no network, server down) keeps it for the next try.
+      if (result == RefreshResult.rejected) {
+        await client.tokens.clear();
+        client._unauthorizedController.add(null);
+      }
     }
     handler.next(response);
   }

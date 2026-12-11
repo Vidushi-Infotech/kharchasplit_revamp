@@ -11,9 +11,13 @@ import '../../../core/utils/avatar_picker.dart';
 import '../../../models/user_model.dart';
 import '../../../data/users/users_repository.dart';
 import '../../auth/state/auth_provider.dart';
+import '../../settlements/state/payment_link.dart';
+import '../state/payment_link_controller.dart';
 import '../state/upi_id_controller.dart';
 import '../widgets/email_verify_sheet.dart';
 import '../../../components/buttons/glass_icon_button.dart';
+import '../../../core/phone/phone_numbers.dart';
+import '../../../components/system/keyboard_behavior.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -27,6 +31,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
   late final TextEditingController _upiController;
+  late final TextEditingController _linkController;
   bool _saving = false;
 
   /// Base64 of the freshly-picked image (no data URL prefix). Null until the
@@ -42,6 +47,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _nameController = TextEditingController(text: user?.name ?? '');
     _emailController = TextEditingController(text: user?.email ?? '');
     _upiController = TextEditingController(text: user?.upiId ?? '');
+    _linkController = TextEditingController(text: user?.paymentLink ?? '');
     // The verify row below the field depends on whether the typed address
     // still matches the saved one.
     _emailController.addListener(_onEmailChanged);
@@ -62,10 +68,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       );
     }
     return TextButton(
-      onPressed: () => EmailVerifySheet.confirmAndShow(
-        context,
-        email: user.email,
-      ),
+      onPressed: () =>
+          EmailVerifySheet.confirmAndShow(context, email: user.email),
       style: TextButton.styleFrom(
         foregroundColor: AppColors.brand,
         visualDensity: VisualDensity.compact,
@@ -84,6 +88,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _emailController.removeListener(_onEmailChanged);
     _emailController.dispose();
     _upiController.dispose();
+    _linkController.dispose();
     super.dispose();
   }
 
@@ -119,8 +124,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final avatarChanged = _newAvatarBase64 != null;
     final newUpi = normalizeUpiId(_upiController.text);
     final upiChanged = newUpi != (user.upiId ?? '');
+    final newLink = normalizePaymentLink(_linkController.text) ?? '';
+    final linkChanged = newLink != (user.paymentLink ?? '');
 
-    if (!nameChanged && !emailChanged && !avatarChanged && !upiChanged) {
+    if (!nameChanged &&
+        !emailChanged &&
+        !avatarChanged &&
+        !upiChanged &&
+        !linkChanged) {
       _showSnack('Nothing to save', success: false);
       return;
     }
@@ -144,7 +155,25 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       }
       if (!mounted) return;
     }
-    final ok = await ref.read(authProvider.notifier).updateProfile(
+    if (linkChanged) {
+      try {
+        await ref.read(paymentLinkControllerProvider).save(newLink);
+      } on UsersApiException catch (e) {
+        if (!mounted) return;
+        setState(() => _saving = false);
+        _showSnack(e.message, success: false);
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _saving = false);
+        _showSnack('Could not update profile', success: false);
+        return;
+      }
+      if (!mounted) return;
+    }
+    final ok = await ref
+        .read(authProvider.notifier)
+        .updateProfile(
           name: nameChanged ? newName : null,
           email: emailChanged ? newEmail : null,
           profileImageBase64: _newAvatarBase64,
@@ -156,8 +185,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _showSnack('Profile updated', success: true);
       if (mounted) context.pop();
     } else {
-      final err = ref.read(authProvider).errorMessage ??
-          'Could not update profile';
+      final err =
+          ref.read(authProvider).errorMessage ?? 'Could not update profile';
       _showSnack(err, success: false);
     }
   }
@@ -283,7 +312,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     icon: Icons.person_outline_rounded,
                     validator: (v) {
                       final s = (v ?? '').trim();
-                      if (s.length < 2) return 'Name must be at least 2 characters';
+                      if (s.length < 2)
+                        return 'Name must be at least 2 characters';
                       if (s.length > 255) return 'Name is too long';
                       return null;
                     },
@@ -316,24 +346,52 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   _ReadOnlyField(
                     isDark: isDark,
                     icon: Icons.phone_rounded,
-                    value: user?.phone ?? '',
+                    value: PhoneNumbers.display(user?.phone ?? ''),
                     hintIfEmpty: 'Not set',
                     lockedHint: "Phone can't be changed",
                   ),
                   const SizedBox(height: 18),
-                  _SectionLabel(label: 'UPI ID', isDark: isDark),
-                  const SizedBox(height: 8),
-                  _Field(
-                    controller: _upiController,
-                    isDark: isDark,
-                    hint: AppStrings.upiIdHint,
-                    icon: Icons.account_balance_wallet_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                    validator: (v) => isValidUpiId(v ?? '')
-                        ? null
-                        : AppStrings.upiIdInvalid,
-                  ),
-                  _HelperText(text: AppStrings.upiIdHelper, isDark: isDark),
+                  // UPI is Indian: for rupee users, or anyone with one saved.
+                  if ((user?.preferredCurrency ?? 'INR') == 'INR' ||
+                      (user?.upiId?.isNotEmpty ?? false)) ...[
+                    _SectionLabel(label: 'UPI ID', isDark: isDark),
+                    const SizedBox(height: 8),
+                    _Field(
+                      controller: _upiController,
+                      isDark: isDark,
+                      hint: AppStrings.upiIdHint,
+                      icon: Icons.account_balance_wallet_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      validator: (v) => isValidUpiId(v ?? '')
+                          ? null
+                          : AppStrings.upiIdInvalid,
+                    ),
+                    _HelperText(text: AppStrings.upiIdHelper, isDark: isDark),
+                    const SizedBox(height: 18),
+                  ],
+                  // PayPal / Revolut: outside rupees, or anyone with one saved.
+                  if ((user?.preferredCurrency ?? 'INR') != 'INR' ||
+                      (user?.paymentLink?.isNotEmpty ?? false)) ...[
+                    _SectionLabel(
+                      label: AppStrings.paymentLinkLabel,
+                      isDark: isDark,
+                    ),
+                    const SizedBox(height: 8),
+                    _Field(
+                      controller: _linkController,
+                      isDark: isDark,
+                      hint: AppStrings.paymentLinkHint,
+                      icon: Icons.link_rounded,
+                      keyboardType: TextInputType.url,
+                      validator: (v) => normalizePaymentLink(v ?? '') == null
+                          ? paymentLinkInvalid
+                          : null,
+                    ),
+                    _HelperText(
+                      text: AppStrings.paymentLinkHelper,
+                      isDark: isDark,
+                    ),
+                  ],
                   const SizedBox(height: 32),
                   _GradientSaveButton(
                     isDark: isDark,
@@ -495,31 +553,42 @@ class _Field extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       validator: validator,
+      // Name: capitalised words; email / UPI ID / link: as typed.
+      autocorrect: false,
+      enableSuggestions: autocorrectFor(keyboardType),
+      textCapitalization: autocorrectFor(keyboardType)
+          ? TextCapitalization.words
+          : TextCapitalization.none,
+      autofillHints: autofillHintsFor(keyboardType ?? TextInputType.name),
+      textInputAction: TextInputAction.next,
       style: AppTextStyles.body1(isDark).copyWith(fontSize: 14),
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.cardBg(isDark),
         isDense: true,
         hintText: hint,
-        hintStyle: AppTextStyles.body1(isDark).copyWith(
-          color: AppColors.textSecondary(isDark),
-          fontSize: 14,
-        ),
+        hintStyle: AppTextStyles.body1(
+          isDark,
+        ).copyWith(color: AppColors.textSecondary(isDark), fontSize: 14),
         prefixIcon: Icon(
           icon,
           size: 18,
           color: AppColors.textSecondary(isDark),
         ),
-        prefixIconConstraints:
-            const BoxConstraints(minWidth: 44, minHeight: 44),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 44,
+          minHeight: 44,
+        ),
         suffixIcon: suffix == null
             ? null
             : Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: Center(widthFactor: 1, child: suffix),
               ),
-        suffixIconConstraints:
-            const BoxConstraints(minWidth: 44, minHeight: 44),
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 44,
+          minHeight: 44,
+        ),
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -580,11 +649,7 @@ class _ReadOnlyField extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 18,
-                color: AppColors.textSecondary(isDark),
-              ),
+              Icon(icon, size: 18, color: AppColors.textSecondary(isDark)),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -609,9 +674,9 @@ class _ReadOnlyField extends StatelessWidget {
           padding: const EdgeInsets.only(left: 2, top: 6),
           child: Text(
             lockedHint,
-            style: AppTextStyles.caption(isDark).copyWith(
-              color: AppColors.textSecondary(isDark),
-            ),
+            style: AppTextStyles.caption(
+              isDark,
+            ).copyWith(color: AppColors.textSecondary(isDark)),
           ),
         ),
       ],

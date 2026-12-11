@@ -97,7 +97,7 @@ class CashFlowCard extends StatelessWidget {
     );
   }
 
-  static String _money(double v) => CurrencyFormatter.format(v, currency: '₹');
+  static String _money(double v) => CurrencyFormatter.format(v);
 
   static String _signed(double v) => '${v < 0 ? '-' : '+'}${_money(v.abs())}';
 }

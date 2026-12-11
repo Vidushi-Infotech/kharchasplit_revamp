@@ -19,12 +19,12 @@ class NotificationsSettingsScreen extends ConsumerWidget {
     final prefs = ref.watch(notificationPrefsProvider);
     final notifier = ref.read(notificationPrefsProvider.notifier);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    // Weekly summary is email-only and goes to verified addresses only.
+    // The summaries are email-only and go to verified addresses only.
     final emailVerified = ref.watch(authProvider).user?.isEmailVerified ?? false;
     final weeklyBlockedHint = !prefs.emailEnabled
-        ? 'Turn on Email to get the weekly summary.'
+        ? 'Turn on Email to get the summaries.'
         : !emailVerified
-            ? 'Verify your email (Profile → Verify) to get the weekly summary.'
+            ? 'Verify your email (Profile → Verify) to get the summaries.'
             : null;
 
     return Scaffold(
@@ -148,6 +148,16 @@ class NotificationsSettingsScreen extends ConsumerWidget {
                       value: prefs.weeklySummary,
                       onChanged: (v) =>
                           notifier.update((p) => p.copyWith(weeklySummary: v)),
+                    ),
+                    _ToggleItem(
+                      icon: Icons.table_chart_outlined,
+                      title: 'Monthly summary',
+                      subtitle:
+                          'On the 1st: last month\'s breakdown by email, with '
+                          'an Excel file of every expense',
+                      value: prefs.monthlySummary,
+                      onChanged: (v) =>
+                          notifier.update((p) => p.copyWith(monthlySummary: v)),
                     ),
                   ],
                 ),

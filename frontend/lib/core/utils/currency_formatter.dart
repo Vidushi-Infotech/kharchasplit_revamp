@@ -1,139 +1,119 @@
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
-/// Currency formatting utility
-/// Handles multiple currencies with proper formatting
+import '../currency/app_currency.dart';
+import 'currency_catalog.dart';
+
+/// Money as text, for any currency in [CurrencyCatalog].
+///
+/// `currency` may be an ISO code ("EUR") or the symbol the app shows
+/// ("€"). Rupees always use Indian grouping (₹1,00,000.00); every other
+/// currency is written the way the phone's region writes it (Germany:
+/// "1.234,56 €", US: "€1,234.56"). Yen, won and króna get no decimals.
+/// Without a currency, amounts are in the user's home currency
+/// ([AppCurrency.home]).
 class CurrencyFormatter {
-  /// Convert an ISO 4217 code (e.g. "INR") to its display symbol ("₹").
-  /// Pass-through if already a symbol or unknown.
+  /// The symbol for an ISO code ("INR" → "₹", "SGD" → "S$"). A symbol or
+  /// an unknown code comes back as it is.
   static String symbolFor(String input) {
-    switch (input.toUpperCase()) {
-      case 'INR':
-        return '₹';
-      case 'USD':
-        return '\$';
-      case 'EUR':
-        return '€';
-      case 'GBP':
-        return '£';
-      default:
-        return input;
-    }
+    final code = CurrencyCatalog.codeFor(input);
+    return code == null ? input : CurrencyCatalog.symbolFor(code);
   }
 
-  /// Format amount as currency with symbol
-  /// Supports Indian numbering system (₹1,00,000.00)
+  /// The phone's region, as a locale intl can format numbers in. Tests
+  /// can pin it.
+  @visibleForTesting
+  static String? localeOverride;
+
+  static String get _locale {
+    if (localeOverride != null) return localeOverride!;
+    final l = PlatformDispatcher.instance.locale;
+    final tag = l.countryCode == null || l.countryCode!.isEmpty
+        ? l.languageCode
+        : '${l.languageCode}_${l.countryCode}';
+    return Intl.verifiedLocale(
+          tag,
+          NumberFormat.localeExists,
+          onFailure: (_) => 'en_US',
+        ) ??
+        'en_US';
+  }
+
+  /// [amount] with its currency sign. Negative amounts are written without
+  /// a sign unless [showSign] (callers colour them instead).
+  /// [decimalPlaces] defaults to the currency's own (0 for yen).
   static String format(
     double amount, {
-    String currency = '₹',
+    String? currency,
     bool showSign = false,
-    int decimalPlaces = 2,
+    int? decimalPlaces,
   }) {
-    // Accept ISO codes ("INR") as well as raw symbols ("₹").
-    currency = symbolFor(currency);
+    currency ??= AppCurrency.home;
+    final symbol = symbolFor(currency);
+    final digits = decimalPlaces ?? CurrencyCatalog.decimalsFor(currency);
     final absAmount = amount.abs();
-
-    // Indian Rupee uses different formatting
-    if (currency == '₹') {
-      final formatted = _formatIndianCurrency(absAmount, decimalPlaces);
-      if (showSign) {
-        return amount >= 0 ? '+$currency$formatted' : '-$currency$formatted';
-      }
-      return '$currency$formatted';
+    final String formatted;
+    if (symbol == '₹') {
+      formatted = '₹${_formatIndian(absAmount, digits)}';
+    } else {
+      formatted = NumberFormat.currency(
+        locale: _locale,
+        symbol: symbol,
+        decimalDigits: digits,
+      ).format(absAmount);
     }
-
-    // Other currencies use standard international format
-    final formatter = NumberFormat.currency(
-      locale: _getCurrencyLocale(currency),
-      symbol: currency,
-      decimalDigits: decimalPlaces,
-    );
-
-    final formatted = formatter.format(absAmount);
-    if (showSign) {
-      return amount >= 0 ? '+$formatted' : '-$formatted';
-    }
-    return formatted;
+    if (!showSign) return formatted;
+    return amount >= 0 ? '+$formatted' : '-$formatted';
   }
 
-  /// Format Indian currency with proper comma placement
-  /// 100000 → 1,00,000.00
-  static String _formatIndianCurrency(double amount, int decimalPlaces) {
-    final parts = amount.toStringAsFixed(decimalPlaces).split('.');
-    String integerPart = parts[0];
-    final decimalPart = parts.length > 1 ? parts[1] : '00';
-
-    // Add commas in Indian format (from right: 2, 2, 2...)
-    final reversed = integerPart.split('').reversed.join();
+  /// 100000 → "1,00,000.00" (groups of 3, then 2, 2, …).
+  static String _formatIndian(double amount, int decimalPlaces) {
+    final fixed = amount.toStringAsFixed(decimalPlaces);
+    final parts = fixed.split('.');
+    final integerPart = parts[0];
+    final reversed = integerPart.split('').reversed.toList();
     final chunks = <String>[];
-
-    for (int i = 0; i < reversed.length; i++) {
-      if (i == 3 || (i > 3 && (i - 3) % 2 == 0)) {
-        chunks.add(',');
-      }
+    for (var i = 0; i < reversed.length; i++) {
+      if (i == 3 || (i > 3 && (i - 3) % 2 == 0)) chunks.add(',');
       chunks.add(reversed[i]);
     }
-
-    final formatted = chunks.reversed.join();
-    return '$formatted.$decimalPart';
+    final grouped = chunks.reversed.join();
+    return parts.length > 1 ? '$grouped.${parts[1]}' : grouped;
   }
 
-  /// Get locale for currency formatting
-  static String _getCurrencyLocale(String currency) {
-    switch (currency) {
-      case '\$':
-      case 'USD':
-        return 'en_US';
-      case '€':
-      case 'EUR':
-        return 'en_IE';
-      case '£':
-      case 'GBP':
-        return 'en_GB';
-      case '₹':
-      case 'INR':
-        return 'en_IN';
-      default:
-        return 'en_US';
-    }
-  }
-
-  /// Parse currency string to double
-  /// "₹1,00,000.50" → 100000.50
+  /// "₹1,00,000.50" → 100000.50. Takes any currency sign and the
+  /// separators the app writes.
   static double? parse(String value) {
-    try {
-      // Remove currency symbol and spaces
-      String cleaned = value.replaceAll(RegExp(r'[₹$€£\s]'), '');
-      // Remove commas
-      cleaned = cleaned.replaceAll(',', '');
-      return double.tryParse(cleaned);
-    } catch (e) {
-      return null;
-    }
+    final cleaned = value
+        .replaceAll(RegExp(r'[^\d.,\-]'), '')
+        .replaceAll(',', '');
+    return double.tryParse(cleaned);
   }
 
-  /// Format for display in cards/tiles (compact format)
-  /// 100000 → ₹1L (for large amounts)
-  static String compact(double amount, {String currency = '₹'}) {
-    if (amount.abs() >= 10000000) {
-      // > 1 crore
-      return '${currency}${(amount / 10000000).toStringAsFixed(1)}Cr';
-    } else if (amount.abs() >= 100000) {
-      // > 1 lakh
-      return '${currency}${(amount / 100000).toStringAsFixed(1)}L';
-    } else if (amount.abs() >= 1000) {
-      // > 1000
-      return '${currency}${(amount / 1000).toStringAsFixed(1)}K';
+  /// Short form for cards: ₹1.2L / ₹3.4Cr for rupees, €1.2K / €3.4M for
+  /// the rest.
+  static String compact(double amount, {String? currency}) {
+    currency ??= AppCurrency.home;
+    final symbol = symbolFor(currency);
+    final a = amount.abs();
+    String short(double v, String unit) =>
+        '$symbol${(amount / v).toStringAsFixed(1)}$unit';
+    if (symbol == '₹') {
+      if (a >= 10000000) return short(10000000, 'Cr');
+      if (a >= 100000) return short(100000, 'L');
+      if (a >= 1000) return short(1000, 'K');
+    } else {
+      if (a >= 1000000000) return short(1000000000, 'B');
+      if (a >= 1000000) return short(1000000, 'M');
+      if (a >= 1000) return short(1000, 'K');
     }
     return format(amount, currency: currency);
   }
 
-  /// Get color indicator for amount (green for positive, orange for negative)
+  /// "+" for more than 0, "-" for less, "" for 0.
   static String getSignPrefix(double amount) {
-    if (amount > 0) {
-      return '+';
-    } else if (amount < 0) {
-      return '-';
-    }
+    if (amount > 0) return '+';
+    if (amount < 0) return '-';
     return '';
   }
 }

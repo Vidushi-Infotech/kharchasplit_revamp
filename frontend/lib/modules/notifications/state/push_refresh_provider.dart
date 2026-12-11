@@ -28,6 +28,8 @@ const _balanceTypes = <String>{
   'BALANCE_WRITTEN_OFF',
   'PAYMENT_NOT_RECEIVED',
   'SETTLE_ALL_RECEIVED',
+  // Who pays whom changed (not how much in total).
+  'SIMPLIFY_DEBTS_CHANGED',
 };
 
 const _groupListTypes = <String>{
@@ -37,6 +39,7 @@ const _groupListTypes = <String>{
   'GROUP_DELETED',
   'REMOVED_FROM_GROUP',
   'MEMBER_ADDED',
+  'SIMPLIFY_DEBTS_CHANGED',
   'MEMBER_LEFT',
   'MEMBER_REMOVED',
   // Group cards carry balances too; a rejected payment or a settle-all

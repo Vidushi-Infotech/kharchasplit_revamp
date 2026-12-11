@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../models/models.dart';
+import '../../../core/utils/decimal_comma_formatter.dart';
 
 /// One person on the Split options screen: tick box, avatar, name (with
 /// an "Owes ₹X · 40% of total" caption for exact amounts) and the value
@@ -178,6 +179,7 @@ class SplitMemberRow extends StatelessWidget {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      inputFormatters: const [DecimalCommaFormatter()],
                       style: AppTextStyles.body2(isDark).copyWith(
                         color: isIncluded
                             ? AppColors.textPrimary(isDark)

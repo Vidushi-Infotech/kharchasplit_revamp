@@ -1,0 +1,36 @@
+KharchaSplit, masrafları arkadaşlarınla paylaşmanın ve kendi paranı takip etmenin kolay yolu. Seyahat, ortak ev, akşam yemeği, tatil: ödenenleri ekle, kimin kime ne kadar borçlu olduğunu uygulama hesaplasın.
+
+MASRAFLARI ARKADAŞLARINLA PAYLAŞ
+• Eşit, tam tutarlarla, yüzdeyle veya paylarla böl
+• Birden fazla kişi mi ödedi? Her ödeyeni ekle
+• Fişi tara, toplam senin için doldurulsun
+• Kira, faturalar ve abonelikler otomatik tekrarlanır
+• Borçları sadeleştir: grubu kapatmak için daha az ödeme
+
+HER PARA BİRİMİ
+• Para birimin ülkene göre ayarlanır: lira, euro, sterlin, frank, kron, złoty ve toplam 38 para birimi
+• Her grubun kendi para birimi vardır; başka bir para birimindeki masraf günün kuruyla çevrilir
+• Grubun para birimini sonra mı değiştirdin? Tüm tutarlar senin için çevrilir
+• Tüm gruplarının toplamı kendi para biriminde
+
+HESAPLAŞ
+• PayPal.me veya Revolut.me bağlantını ekle, arkadaşların sana tek dokunuşla ödesin
+• Nakit veya havale ödemelerini kaydet; bakiyeler herkes için anında güncellenir
+• Bir arkadaşınla her şeyi tek seferde kapat
+
+HERKESİ DAVET ET
+Rehberindeki arkadaşlarını ekle, her ülkeden telefon numarasıyla. Henüz KharchaSplit'te değiller mi? WhatsApp'tan davet et; payları onları bekliyor olacak.
+
+KİŞİSEL MOD
+Kendi harcamalarını ve gelirlerini kaydet, aylık bütçe belirle, nakit, banka ve kart hesaplarını yönet, fatura günü gelmeden hatırlatma al.
+
+AYRICA
+• Net bakiyeler: alacağın para yeşil, borcun kırmızı
+• Arkadaşların masraf eklediğinde veya sana ödediğinde bildirim
+• Raporlar ve CSV dışa aktarma
+• Karanlık mod
+• Telefon, tablet ve web, tüm cihazlarında senkronize
+
+Uygulama İngilizcedir.
+
+Soruların veya fikirlerin mi var? support@kharchasplit.com adresine yaz

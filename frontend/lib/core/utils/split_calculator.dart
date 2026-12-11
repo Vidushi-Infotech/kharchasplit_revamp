@@ -52,7 +52,7 @@ class SplitCalculator {
     final totalSplit = splitAmounts.values.fold(0.0, (sum, val) => sum + val);
     if ((totalSplit - amount).abs() > 0.01) {
       throw Exception(
-        'Split amounts (₹${totalSplit.toStringAsFixed(2)}) must equal total (₹${amount.toStringAsFixed(2)})',
+        'Split amounts (${totalSplit.toStringAsFixed(2)}) must equal total (${amount.toStringAsFixed(2)})',
       );
     }
 

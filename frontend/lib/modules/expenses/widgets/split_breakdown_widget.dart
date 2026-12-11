@@ -231,6 +231,8 @@ class _SplitBreakdownWidgetState extends State<SplitBreakdownWidget> {
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
             child: TextField(
               controller: _searchController,
+              textInputAction: TextInputAction.search,
+              autocorrect: false,
               decoration: InputDecoration(
                 hintText: 'Search members...',
                 hintStyle: TextStyle(color: AppColors.textSecondary(isDark)),

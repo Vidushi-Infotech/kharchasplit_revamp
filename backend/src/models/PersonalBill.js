@@ -123,7 +123,12 @@ class PersonalBill {
         `INSERT INTO personal_expenses
            (user_id, description, amount, currency, category, expense_date,
             kind, account_id, bill_id)
-         VALUES ($1, $2, $3, 'INR', $4, COALESCE($5::timestamptz, NOW()),
+         VALUES ($1, $2, $3,
+                 -- The bill's currency, else the user's home currency.
+                 COALESCE((SELECT currency FROM personal_bills WHERE id = $7),
+                          (SELECT preferred_currency FROM users WHERE id = $1),
+                          'INR'),
+                 $4, COALESCE($5::timestamptz, NOW()),
                  'expense', $6, $7)
          RETURNING id`,
         [userId, bill.name, amount ?? bill.amount, bill.category, date ?? null,
@@ -168,7 +173,9 @@ class PersonalBill {
   /** Every active bill of active users, for the reminder job. */
   static async allActive() {
     const result = await query(
-      `SELECT ${columns('b')}
+      `SELECT ${columns('b')},
+              -- The bill's currency, else the user's home currency.
+              COALESCE(b.currency, u.preferred_currency, 'INR') AS money_currency
          FROM personal_bills b JOIN users u ON u.id = b.user_id AND u.deleted_at IS NULL
         WHERE b.archived_at IS NULL`
     );

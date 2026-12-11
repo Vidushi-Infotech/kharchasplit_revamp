@@ -16,8 +16,8 @@ Color budgetColor(BudgetLevel level, bool isDark) => switch (level) {
 
 /// "₹1,200 left" / "₹300 over".
 String budgetRemaining(BudgetStatus b) => b.left >= 0
-    ? '${CurrencyFormatter.format(b.left, currency: '₹')} ${AppStrings.budgetLeft}'
-    : '${CurrencyFormatter.format(-b.left, currency: '₹')} ${AppStrings.budgetOver}';
+    ? '${CurrencyFormatter.format(b.left)} ${AppStrings.budgetLeft}'
+    : '${CurrencyFormatter.format(-b.left)} ${AppStrings.budgetOver}';
 
 /// One category budget: icon, name, a bar of how much is used and what's
 /// left. Tap to change it.
@@ -39,9 +39,9 @@ class BudgetRow extends StatelessWidget {
       button: true,
       label:
           '${cat.name}, '
-          '${CurrencyFormatter.format(budget.spent, currency: '₹')} '
+          '${CurrencyFormatter.format(budget.spent)} '
           '${AppStrings.budgetOf} '
-          '${CurrencyFormatter.format(budget.amount, currency: '₹')}, '
+          '${CurrencyFormatter.format(budget.amount)}, '
           '${budgetRemaining(budget)}',
       excludeSemantics: true,
       child: InkWell(
@@ -99,9 +99,9 @@ class BudgetRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${CurrencyFormatter.format(budget.spent, currency: '₹')} '
+                      '${CurrencyFormatter.format(budget.spent)} '
                       '${AppStrings.budgetOf} '
-                      '${CurrencyFormatter.format(budget.amount, currency: '₹')}',
+                      '${CurrencyFormatter.format(budget.amount)}',
                       style: caption,
                     ),
                   ],
