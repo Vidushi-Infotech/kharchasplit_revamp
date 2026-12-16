@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_strings.dart';
+import '../../../core/utils/name_format.dart';
 import '../../../core/state/connectivity_provider.dart';
 import '../../../core/state/feature_flags_provider.dart';
 import '../../../core/theme/app_colors.dart';
@@ -164,7 +165,7 @@ class _AskForUpiIdButtonState extends ConsumerState<_AskForUpiIdButton> {
 
   @override
   Widget build(BuildContext context) {
-    final label = AppStrings.askForUpiId(widget.name);
+    final label = AppStrings.askForUpiId(NameFormat.short(widget.name));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(

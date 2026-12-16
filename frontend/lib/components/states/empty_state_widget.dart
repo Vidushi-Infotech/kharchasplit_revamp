@@ -56,19 +56,31 @@ class EmptyStateWidget extends StatelessWidget {
               // Action button (if provided)
               if (onActionPressed != null && actionLabel != null) ...[
                 const SizedBox(height: 32),
-                SizedBox(
-                  width: 200,
-                  height: 52,
+                // Sized to its label (a fixed 200 wide cut "Add personal
+                // expense" onto a clipped second line), at least 200 wide.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 200,
+                    minHeight: 52,
+                  ),
                   child: ElevatedButton(
                     onPressed: onActionPressed,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.brand,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 14,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     child: Text(
                       actionLabel!,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 16,

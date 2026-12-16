@@ -70,9 +70,10 @@ abstract final class ContactsAccessService {
     }
   }
 
-  /// The app's page in Settings, where contacts access can be changed.
+  /// The app's page in Settings, where contacts access can be changed
+  /// (iOS, and Android: native side in MainActivity.kt).
   static Future<void> openSettings() async {
-    if (!_isIOS) return;
+    if (kIsWeb || !(Platform.isIOS || Platform.isAndroid)) return;
     try {
       await _channel.invokeMethod<void>('openSettings');
     } catch (_) {}

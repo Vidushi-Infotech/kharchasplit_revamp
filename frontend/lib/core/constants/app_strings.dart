@@ -1054,6 +1054,26 @@ abstract final class AppStrings {
   static const viewReceipt = 'View receipt';
   static const recordAPayment = 'Record a payment';
   static String youPaidName(String name) => 'You paid $name';
+  // Settle up screen.
+  static const youLabel = 'You';
+  static const paysLabel = 'pays';
+  static const amountLabel = 'Amount';
+  static const payFullAmount = 'Pay full amount';
+  static const groupLabel = 'Group';
+  static const paidOnLabel = 'Paid on';
+  static const paidWithLabel = 'Paid with';
+  static const chooseLabel = 'Choose';
+  static const optionalLabel = 'Optional';
+  static String youOweNameInGroup(String name, String amount, String group) =>
+      group.isEmpty
+          ? 'You owe $name $amount'
+          : 'You owe $name $amount in $group';
+  static String settleUpAmount(String amount) => 'Settle up $amount';
+  static String recordAmount(String amount) => 'Record $amount payment';
+  static String settleCaption(String name) => name.isEmpty
+      ? 'This records the payment. No money is sent from the app.'
+      : 'This records the payment. No money is sent from the app. '
+            '$name gets notified.';
   static const todayLabel = 'Today';
   static const methodLabel = 'Method';
   static const noteLabel = 'Note';

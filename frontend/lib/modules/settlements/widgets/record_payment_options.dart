@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../components/list/list_components.dart';
+import 'record_payment_detail_row.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -10,9 +11,9 @@ import '../../../models/group_model.dart';
 import '../../../models/settlement_model.dart';
 import 'payment_method_selector.dart';
 
-/// [📅 Today] [👥 Goa trip] [💳 Cash] [📝 Note] under the amount on the
-/// Record a payment screen; each opens a picker. The date can go back up
-/// to a year, for a payment recorded later.
+/// The Settle up screen's details, one labelled row each: Group, Paid on,
+/// Paid with, Note. Each opens a picker. The date can go back up to a
+/// year, for a payment recorded later.
 class RecordPaymentOptions extends StatelessWidget {
   const RecordPaymentOptions({
     super.key,
@@ -43,37 +44,55 @@ class RecordPaymentOptions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final today = DateUtils.isSameDay(paidOn, DateTime.now());
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: notesController,
-      builder: (context, notes, _) => ActionChipBar(
-        items: [
-          ActionChipItem(
-            icon: Icons.calendar_today_outlined,
-            label: DateUtils.isSameDay(paidOn, DateTime.now())
-                ? AppStrings.todayLabel
-                : DateFormat('d MMM').format(paidOn),
-            onTap: () => _pickDate(context),
-          ),
-          ActionChipItem(
-            icon: Icons.group_outlined,
-            label: selectedGroup?.name ?? AppStrings.inWhichGroup,
-            onTap: () => _pickGroup(context),
-          ),
-          ActionChipItem(
-            icon: Icons.payments_outlined,
-            label: method?.label ?? AppStrings.methodLabel,
-            onTap: () => _pickMethod(context),
-          ),
-          ActionChipItem(
-            icon: Icons.edit_note_rounded,
-            label: notes.text.trim().isEmpty
-                ? AppStrings.noteLabel
-                : (notes.text.trim().length > 18
-                      ? '${notes.text.trim().substring(0, 16)}…'
-                      : notes.text.trim()),
-            onTap: () => _editNote(context),
-          ),
-        ],
+      builder: (context, notes, _) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface(isDark),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.divider(isDark)),
+        ),
+        child: Column(
+          children: [
+            DetailRow(
+              isDark: isDark,
+              icon: Icons.group_outlined,
+              label: AppStrings.groupLabel,
+              value: selectedGroup?.name ?? AppStrings.chooseLabel,
+              missing: selectedGroup == null,
+              onTap: () => _pickGroup(context),
+            ),
+            DetailRow(
+              isDark: isDark,
+              icon: Icons.calendar_today_outlined,
+              label: AppStrings.paidOnLabel,
+              value: today
+                  ? AppStrings.todayLabel
+                  : DateFormat('d MMM yyyy').format(paidOn),
+              onTap: () => _pickDate(context),
+            ),
+            DetailRow(
+              isDark: isDark,
+              icon: Icons.payments_outlined,
+              label: AppStrings.paidWithLabel,
+              value: method?.label ?? AppStrings.optionalLabel,
+              muted: method == null,
+              onTap: () => _pickMethod(context),
+            ),
+            DetailRow(
+              isDark: isDark,
+              icon: Icons.edit_note_rounded,
+              label: AppStrings.noteLabel,
+              value: notes.text.trim().isEmpty
+                  ? AppStrings.optionalLabel
+                  : notes.text.trim(),
+              muted: notes.text.trim().isEmpty,
+              last: true,
+              onTap: () => _editNote(context),
+            ),
+          ],
+        ),
       ),
     );
   }

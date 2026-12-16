@@ -9,9 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../models/group_model.dart';
 import '../../../models/settlement_model.dart';
-import '../../../models/user_model.dart';
 import '../../auth/state/auth_provider.dart';
-import '../../expenses/widgets/add_expense_top_bar.dart';
 import '../../groups/state/group_balance_helpers.dart';
 import '../../groups/state/group_detail_provider.dart';
 import '../state/record_payment_controller.dart';
@@ -21,10 +19,12 @@ import '../widgets/record_payment_header.dart';
 import '../widgets/record_payment_options.dart';
 import '../widgets/settle_upi_section.dart';
 import '../widgets/settle_link_section.dart';
+import '../widgets/settle_submit_bar.dart';
+import '../../../core/utils/name_format.dart';
 
-/// "Record a payment" (Splitwise style): ✕ title ✓ Save, (you) → (them),
-/// "You paid Asha K.", the big green amount, then Today / group / method /
-/// note chips and — with `upiPay` — the Pay with UPI block.
+/// Settle up: (you) pays (them), the amount card with "Pay full amount",
+/// the details as labelled rows, Pay with UPI (flag `upiPay`), and the main
+/// button pinned at the bottom ("Settle up ₹582.50").
 class SettleScreen extends ConsumerStatefulWidget {
   const SettleScreen({
     super.key,
@@ -39,8 +39,7 @@ class SettleScreen extends ConsumerStatefulWidget {
   /// Optional group to pre-select (e.g. when entering from group detail).
   final String? initialGroupId;
 
-  /// Optional amount to pre-fill (e.g. recipient's balance from group detail).
-  /// User can edit before submitting.
+  /// Optional amount to pre-fill (their balance from group detail).
   final double? initialAmount;
 
   @override
@@ -177,25 +176,45 @@ class _SettleScreenState extends ConsumerState<SettleScreen> {
       }
     }
 
-    final recipient = _findRecipient(shared, widget.recipientUserId);
+    final recipient = findSettleRecipient(shared, widget.recipientUserId);
     final width = MediaQuery.sizeOf(context).width;
     // Compact < 600 / standard 600–1100 / large > 1100.
     final pad = width < 600 ? 16.0 : (width < 1100 ? 24.0 : 32.0);
     final group = _selectedGroup;
+    final owed = _owedInGroup(group, me?.id);
+    final amount = double.tryParse(_amountController.text.trim());
+    final currency = group?.currency ?? '₹';
+    final shortName = NameFormat.short(recipient?.name ?? '');
 
     return Scaffold(
       backgroundColor: AppColors.background(isDark),
-      appBar: AddExpenseTopBar(
-        title: AppStrings.recordAPayment,
-        isDark: isDark,
-        onClose: () => context.pop(),
-        saveEnabled: shared.isNotEmpty,
-        saving: _submitting,
-        onSave: _handleSubmit,
-        onSaveBlocked: () => _toast(AppStrings.noSharedGroups),
-        saveLabel: settleButtonLabel(
-          owed: _owedInGroup(group, me?.id),
-          amount: double.tryParse(_amountController.text.trim()),
+      appBar: AppBar(
+        backgroundColor: AppColors.background(isDark),
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => context.pop(),
+        ),
+        title: const Text(AppStrings.settleUp),
+      ),
+      bottomNavigationBar: Padding(
+        // Above the keyboard while the amount is being typed.
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SettleSubmitBar(
+          isDark: isDark,
+          label: settleSubmitLabel(
+            owed: owed,
+            amount: amount,
+            currency: currency,
+          ),
+          caption: AppStrings.settleCaption(shortName),
+          loading: _submitting,
+          onPressed: shared.isEmpty
+              ? () => _toast(AppStrings.noSharedGroups)
+              : _handleSubmit,
         ),
       ),
       body: SafeArea(
@@ -213,10 +232,18 @@ class _SettleScreenState extends ConsumerState<SettleScreen> {
                       isDark: isDark,
                       me: me,
                       recipient: recipient,
-                      currency: group?.currency ?? '₹',
+                      currency: currency,
                       amountController: _amountController,
+                      owed: owed,
+                      groupName: group?.name,
+                      onPayFull: owed == null
+                          ? null
+                          : () {
+                              HapticService.instance.selection();
+                              _amountController.text = owed.toStringAsFixed(2);
+                            },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     RecordPaymentOptions(
                       isDark: isDark,
                       groups: shared,
@@ -262,14 +289,5 @@ class _SettleScreenState extends ConsumerState<SettleScreen> {
         ),
       ),
     );
-  }
-
-  UserModel? _findRecipient(List<GroupModel> groups, String userId) {
-    for (final g in groups) {
-      for (final m in g.members) {
-        if (m.id == userId) return m;
-      }
-    }
-    return null;
   }
 }

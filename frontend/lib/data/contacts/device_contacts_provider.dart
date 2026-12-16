@@ -33,7 +33,10 @@ class DeviceContactsNotifier extends AsyncNotifier<List<Contact>> {
   // starts (Retry, pull to refresh) still asks.
   static Future<bool>? _asking;
   static bool _refused = false;
-  bool _userAsked = false;
+  // Static: Riverpod 3 makes a new notifier on every rebuild, so a field
+  // set in refresh() was gone by the time build() ran, and Try again never
+  // asked again.
+  static bool _userAsked = false;
 
   Future<bool> _permission({required bool userAsked}) {
     if (_refused && !userAsked) return Future.value(false);

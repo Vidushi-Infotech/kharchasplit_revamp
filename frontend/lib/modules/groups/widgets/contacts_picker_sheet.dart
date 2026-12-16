@@ -169,6 +169,20 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
   }
 
   /// iOS limited access: Apple's picker to share more contacts.
+  /// Try again: asks for Contacts again. When the answer comes back "no"
+  /// at once, the system showed no dialog ("Don't allow" twice on Android,
+  /// or a "no" on iOS): no app can ask again, so open its Settings page.
+  Future<void> _retryContacts() async {
+    final asked = Stopwatch()..start();
+    await ref.read(deviceContactsProvider.notifier).refresh();
+    if (!mounted) return;
+    final denied =
+        ref.read(deviceContactsProvider).error is ContactsPermissionDenied;
+    if (denied && asked.elapsedMilliseconds < 700) {
+      await ContactsAccessService.openSettings();
+    }
+  }
+
   Future<void> _addMoreContacts() async {
     await ContactsAccessService.addMoreContacts();
     if (!mounted) return;
@@ -562,9 +576,7 @@ class _ContactsPickerSheetState extends ConsumerState<ContactsPickerSheet>
                       ? accessEmpty(ContactsAccess.denied)
                       : _ContactsError(
                           error: err,
-                          onRetry: () => ref
-                              .read(deviceContactsProvider.notifier)
-                              .refresh(),
+                          onRetry: _retryContacts,
                         ),
                   data: (contacts) {
                     final filtered = _filter(contacts);
@@ -1033,7 +1045,7 @@ class _ContactsError extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               isPermissionDenied
-                  ? 'Allow Contacts access from Settings to invite friends from your phone book.'
+                  ? 'Open Settings, tap Permissions → Contacts → Allow, then come back and tap Try again.'
                   : error.toString(),
               textAlign: TextAlign.center,
               style: AppTextStyles.body2(
@@ -1041,11 +1053,27 @@ class _ContactsError extends StatelessWidget {
               ).copyWith(color: AppColors.textSecondary(isDark)),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Try again'),
-            ),
+            // After "Don't allow", Android answers a new request with "no"
+            // without showing anything, so Try again alone did nothing:
+            // send people to Settings, then Try again picks it up.
+            if (isPermissionDenied) ...[
+              FilledButton.icon(
+                onPressed: ContactsAccessService.openSettings,
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text(AppStrings.openSettings),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try again'),
+              ),
+            ] else
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try again'),
+              ),
           ],
         ),
       ),
